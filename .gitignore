@@ -1,0 +1,11 @@
+referencia/
+.dart_tool/
+relay.db
+relay_identidad.key
+*.key
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+*.pyc
+.tmp_dart/

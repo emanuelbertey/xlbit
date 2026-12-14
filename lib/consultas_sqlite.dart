@@ -1,0 +1,235 @@
+/// Consultas de eventos con filtros, todo en SQL: eventos,
+/// textos JSON armados por SQLite e ids por tandas, con pista
+/// `more` de NIP-67 sin contar todo.
+library;
+
+import 'package:sqlite3/sqlite3.dart';
+
+import 'busqueda.dart';
+import 'consulta_sql.dart';
+import 'evento.dart';
+import 'fila_evento.dart';
+import 'filtro.dart';
+import 'limites.dart';
+import 'portones_sqlite.dart';
+import 'sqlite_preparadas.dart';
+import 'ventana_busqueda.dart';
+
+class ConsultasSqlite {
+  ConsultasSqlite(
+      this._preparadas, this._portones, this._ventana, this._purgarExpirados);
+
+  final SentenciasPreparadas _preparadas;
+  final PortonesSqlite _portones;
+  final VentanaBusqueda _ventana;
+  final int Function([int?]) _purgarExpirados;
+
+  /// Consulta con filtros, todo en SQL: una SELECT indexada por
+  /// filtro con su propio limit (NIP-01), dedupe entre filtros y
+  /// orden final created_at DESC, id ASC. Las tumbas NIP-09 ya
+  /// borraron el evento y bloquean re-guardarlo; la expiración
+  /// NIP-40 se purga antes de servir.
+  List<Evento> consultar(List<Filtro> filtros,
+          {Set<String> autenticados = const {},
+          Set<String> ocultarGrupos = const {},
+          Set<String> ocultarMetadatosGrupos = const {}}) =>
+      consultarConMas(filtros,
+              autenticados: autenticados,
+              ocultarGrupos: ocultarGrupos,
+              ocultarMetadatosGrupos: ocultarMetadatosGrupos)
+          .eventos;
+
+  /// Como [consultar], pero además dice si quedó algo sin enviar
+  /// (pista `more` de NIP-67) sin contar todo lo que matchea:
+  /// cada filtro pide `limite + 1` filas y la fila extra prueba
+  /// que hay más. Antes el handler hacía un COUNT(*) sobre
+  /// todas las coincidencias en cada REQ — 7,5 ms con 60.000
+  /// kind 1 aunque el limit fuera 1 (banco/bench_req_count.py).
+  /// `hayMas` es null solo cuando no se puede saber sin contar:
+  /// la fila extra ya vino por otro filtro (solape) o algún
+  /// filtro trae `limit: 0` (no se pide nada pero puede haber);
+  /// ahí el handler cae al conteo exacto de [contar].
+  ({List<Evento> eventos, bool? hayMas}) consultarConMas(List<Filtro> filtros,
+          {Set<String> autenticados = const {},
+          Set<String> ocultarGrupos = const {},
+          Set<String> ocultarMetadatosGrupos = const {}}) =>
+      _consultarConMas(filtros,
+          columnas: 'events.*',
+          desdeFila: eventoDesdeFila,
+          idDe: (e) => e.id,
+          fechaDe: (e) => e.createdAt,
+          autenticados: autenticados,
+          ocultarGrupos: ocultarGrupos,
+          ocultarMetadatosGrupos: ocultarMetadatosGrupos);
+
+  /// Como [consultarConMas] pero devuelve el JSON de cada evento
+  /// ya armado por SQLite (`json_object` + `json(tags)`: los tags
+  /// se guardan como texto JSON y se empotran sin parsear). El
+  /// handler REQ lo manda tal cual; antes cada fila pagaba
+  /// `jsonDecode(tags)` + `Evento` + `aJson` + `jsonEncode` en el
+  /// isolate principal. Medido A/B con banco/bench_req_json.py
+  /// (60.000 kind 1 con tags, usuario Python por WS, mediana de
+  /// 15): REQ limit=1000 31,2/32,3 ms antes → 23,0/25,3 ms
+  /// ahora; limit=100 3,12 → 2,69 ms.
+  ({List<String> textos, bool? hayMas}) consultarTextosConMas(
+      List<Filtro> filtros,
+      {Set<String> autenticados = const {},
+      Set<String> ocultarGrupos = const {},
+      Set<String> ocultarMetadatosGrupos = const {}}) {
+    final r = _consultarConMas<(String, int, String)>(filtros,
+        columnas: "events.id, events.created_at, "
+            "json_object('id', events.id, "
+            "'pubkey', events.pubkey, 'created_at', events.created_at, "
+            "'kind', events.kind, 'tags', json(events.tags), "
+            "'content', events.content, 'sig', events.sig) AS texto",
+        desdeFila: (f) =>
+            (f['id'] as String, f['created_at'] as int, f['texto'] as String),
+        idDe: (e) => e.$1,
+        fechaDe: (e) => e.$2,
+        autenticados: autenticados,
+        ocultarGrupos: ocultarGrupos,
+        ocultarMetadatosGrupos: ocultarMetadatosGrupos);
+    return (textos: [for (final e in r.eventos) e.$3], hayMas: r.hayMas);
+  }
+
+  /// Como [consultarTextosConMas] pero solo los ids, en el mismo
+  /// orden y con la misma pista: el handler REQ trae los textos
+  /// por tandas con [textosPorIds] entre drenajes de la cola de
+  /// salida, en vez de materializar todo el resultado antes de
+  /// mandar. Un REQ limit=1000 sobre eventos de 90 KB retenía
+  /// ~90 MB de textos mientras el cliente no leía (RSS +111 MB
+  /// medido con banco/bench_req_memoria.py), aunque la cola de
+  /// salida estuviera acotada; con ids + una tanda, lo retenido
+  /// es la tanda y la cola. Sin tamaño por evento a propósito:
+  /// `length(content)` obligaba a leer cada fila y rompía el
+  /// index-only de (kind, created_at, id); el handler adapta la
+  /// tanda según los bytes reales de la anterior.
+  ({List<String> ids, bool? hayMas}) consultarIdsConMas(List<Filtro> filtros,
+      {Set<String> autenticados = const {},
+      Set<String> ocultarGrupos = const {},
+      Set<String> ocultarMetadatosGrupos = const {}}) {
+    final r = _consultarConMas<(String, int)>(filtros,
+        columnas: 'events.id, events.created_at',
+        desdeFila: (f) => (f['id'] as String, f['created_at'] as int),
+        idDe: (e) => e.$1,
+        fechaDe: (e) => e.$2,
+        autenticados: autenticados,
+        ocultarGrupos: ocultarGrupos,
+        ocultarMetadatosGrupos: ocultarMetadatosGrupos);
+    return (ids: [for (final e in r.eventos) e.$1], hayMas: r.hayMas);
+  }
+
+  /// JSON de cada evento de [ids] (mismo `json_object` que
+  /// [consultarTextosConMas]), por id: el handler pide una tanda
+  /// por vez y manda en el orden de [consultarIdsConMas]. Un id
+  /// borrado entre la consulta y la tanda simplemente no viene.
+  Map<String, String> textosPorIds(List<String> ids) {
+    if (ids.isEmpty) return const {};
+    final marcas = List.filled(ids.length, '?').join(', ');
+    final filas = _preparadas.selectPreparada(
+        'SELECT events.id AS id, '
+        "json_object('id', events.id, "
+        "'pubkey', events.pubkey, 'created_at', events.created_at, "
+        "'kind', events.kind, 'tags', json(events.tags), "
+        "'content', events.content, 'sig', events.sig) AS texto "
+        'FROM events WHERE events.id IN ($marcas)',
+        ids);
+    return {for (final f in filas) f['id'] as String: f['texto'] as String};
+  }
+
+  ({List<T> eventos, bool? hayMas}) _consultarConMas<T>(List<Filtro> filtros,
+      {required String columnas,
+      required T Function(Row) desdeFila,
+      required String Function(T) idDe,
+      required int Function(T) fechaDe,
+      Set<String> autenticados = const {},
+      Set<String> ocultarGrupos = const {},
+      Set<String> ocultarMetadatosGrupos = const {}}) {
+    _purgarExpirados(); // NIP-40: nunca servir expirados
+    final vistos = <String>{};
+    final salida = <T>[];
+    final extras = <String>{};
+    var incierto = false;
+    for (final filtro in filtros) {
+      if (filtro.limit != null && filtro.limit! <= 0) {
+        incierto = true;
+        continue;
+      }
+      // Tope propio aunque el cliente no pida limit (limites.dart).
+      final limite = filtro.limit == null || filtro.limit! > maxLimit
+          ? maxLimit
+          : filtro.limit!;
+      final consulta = filtroASql(filtro);
+      // NIP-04/17: kind 4 solo a autor/destinatario auth y
+      // kind 1059 solo a su destinatario autenticado (tag p);
+      // a nadie más, ni en filtros amplios.
+      final (porton, paramsPorton) = _portones.portonPrivados(autenticados);
+      final (portonG, paramsG) =
+          _portones.portonGrupos(ocultarGrupos, ocultarMetadatosGrupos);
+      // NIP-50: con búsqueda manda la relevancia; sin ella, fecha
+      // sola, para que el ORDER BY salga del índice y el LIMIT
+      // corte sin ordenar todo lo que matchea (consulta_sql.dart).
+      // Con términos indexables el JOIN al FTS trae los
+      // candidatos por el índice de trigramas y ordena por
+      // bm25; con solo términos cortos queda la expresión de
+      // apariciones sobre el escaneo, como antes.
+      final matchFts = consulta.matchFts;
+      final desde = matchFts == null
+          ? 'events'
+          : 'events JOIN events_fts ON events_fts.rowid = events.rowid';
+      final orden = matchFts != null
+          ? 'bm25(events_fts) ASC, events.created_at DESC, events.id ASC'
+          : consulta.relevancia == null
+              ? 'created_at DESC, id ASC'
+              : '(${consulta.relevancia}) DESC, created_at DESC, id ASC';
+      // Con `search`, primero la ventana reciente acotada; la
+      // exacta de abajo queda para término raro/viejo, donde
+      // rankear todo es barato (ver _filasVentanaBusqueda).
+      final filas = (consulta.terminos.isEmpty
+              ? null
+              : _ventana.filasVentanaBusqueda(
+                  columnas: columnas,
+                  consulta: consulta,
+                  porton: porton,
+                  paramsPorton: paramsPorton,
+                  portonG: portonG,
+                  paramsG: paramsG,
+                  limite: limite,
+                )) ??
+          _preparadas.selectPreparada(
+            'SELECT $columnas FROM $desde WHERE ${consulta.where} AND $porton '
+            'AND $portonG '
+            '${matchFts == null ? '' : 'AND events_fts MATCH ? '}'
+            'ORDER BY $orden LIMIT ?',
+            [
+              ...consulta.params,
+              ...paramsPorton,
+              ...paramsG,
+              if (matchFts != null) matchFts,
+              if (matchFts == null) ...consulta.paramsRelevancia,
+              limite + 1
+            ],
+          );
+      for (final f in filas.take(limite)) {
+        final e = desdeFila(f);
+        if (vistos.add(idDe(e))) salida.add(e);
+      }
+      if (filas.length > limite) extras.add(filas[limite]['id'] as String);
+    }
+    if (!filtros.any((f) => terminosBusqueda(f.search).isNotEmpty)) {
+      salida.sort((a, b) {
+        final c = fechaDe(b).compareTo(fechaDe(a));
+        return c != 0 ? c : idDe(a).compareTo(idDe(b));
+      });
+    }
+    final bool? hayMas;
+    if (extras.any((id) => !vistos.contains(id))) {
+      hayMas = true;
+    } else if (extras.isNotEmpty || incierto) {
+      hayMas = null;
+    } else {
+      hayMas = false;
+    }
+    return (eventos: salida, hayMas: hayMas);
+  }
+}

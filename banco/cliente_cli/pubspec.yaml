@@ -1,0 +1,9 @@
+name: cliente_cli
+description: CLI cliente Nostr (dart_nostr / nostr_nips) contra relay ndart local.
+version: 0.0.1
+publish_to: none
+environment:
+  sdk: '>=3.11.0 <4.0.0'
+dependencies:
+  nostr_nips:
+    path: ../../referencia/dart_nostr

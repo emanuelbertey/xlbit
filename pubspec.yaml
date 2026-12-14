@@ -1,0 +1,12 @@
+name: relay_nostr
+description: Relay Nostr mínimo (NIP-01) en Dart con persistencia SQLite.
+version: 0.0.1
+environment:
+  sdk: ^3.0.0
+dependencies:
+  crypto: ^3.0.3
+  sqlite3: ^3.9.3
+dev_dependencies:
+  bip340: ^0.3.1
+  dostr_secp256k1: ^0.1.0
+  test: ^1.29.0

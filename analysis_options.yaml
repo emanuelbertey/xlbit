@@ -1,0 +1,5 @@
+# referencia/ es código ajeno bajado como guía (rust-nostr,
+# specs NIP, SDKs de comparación): no se analiza ni se versiona.
+analyzer:
+  exclude:
+    - referencia/**

@@ -1,0 +1,180 @@
+/// Conteos exactos NIP-45 con cache por generación de la
+/// base, pista `auth` de NIP-67 y registros para negentropy
+/// NIP-77.
+library;
+
+import 'dart:convert';
+
+import 'package:sqlite3/sqlite3.dart';
+
+import 'consulta_sql.dart';
+import 'filtro.dart';
+import 'portones_sqlite.dart';
+import 'sqlite_preparadas.dart';
+
+class ConteosSqlite {
+  ConteosSqlite(
+      this._db, this._preparadas, this._portones, this._purgarExpirados);
+
+  final Database _db;
+  final SentenciasPreparadas _preparadas;
+  final PortonesSqlite _portones;
+  final int Function([int?]) _purgarExpirados;
+
+  // Cache de conteos exactos por (consulta, portones, grupos
+  // ocultos), válida solo mientras la base no cambió: la
+  // generación es (total_changes, data_version) de SQLite.
+  // total_changes cuenta toda escritura de esta conexión
+  // (guardar, borrado, vanish, RPC NIP-86, grupo NIP-29, purga
+  // NIP-40, triggers FTS y hasta la tabla temporal de grupos
+  // ocultos, que por eso se materializa antes de leerla) y
+  // data_version cambia si escribió otra conexión sobre la
+  // misma base. Cualquier escritura invalida todo sin tener
+  // que acordarse en cada camino que toca `events`; una
+  // escritura que no afecta el conteo solo cuesta un miss.
+  // Acotada a 64 entradas con desalojo del más viejo, como las
+  // SELECT preparadas: variar filtros no la hace crecer.
+  final _conteosCache = <String, (int, int, int)>{};
+
+  /// NIP-45: cuántos eventos matchean los filtros, OR entre
+  /// filtros sin duplicar (una sola SELECT con los WHERE de
+  /// consulta_sql.dart unidos por OR). Exacto, no aproximado.
+  /// El `limit` del filtro no recorta el conteo: en NIP-01 acota
+  /// cuántos eventos se devuelven, y acá no se devuelve ninguno;
+  /// contar seguidores/reacciones pide el total. Lo expirado
+  /// (NIP-40) se purga antes, igual que en [consultar].
+  ///
+  /// Repetir el mismo conteo sin escrituras en el medio sale de
+  /// [_conteosCache]: el COUNT amplio escanea el índice entero
+  /// en cada pedido y es repetible 20 veces/s por conexión
+  /// (200.000 kind 1 sembrados, usuario Python por WS,
+  /// banco/bench_count_cache.py: kinds[1] 83 ms, authors 302 ms
+  /// y todo 93 ms de mediana por COUNT idéntico). La pista
+  /// `more` de NIP-67 que cae a este conteo exacto (solape o
+  /// limit: 0) usa el mismo cache.
+  int contar(List<Filtro> filtros,
+      {Set<String> autenticados = const {},
+      Set<String> ocultarGrupos = const {},
+      Set<String> ocultarMetadatosGrupos = const {}}) {
+    _purgarExpirados();
+    if (filtros.isEmpty) return 0;
+    final consultas = [for (final f in filtros) filtroASql(f)];
+    final (where, params) = dondeOConsultas(consultas);
+    final (porton, paramsPorton) = _portones.portonPrivados(autenticados);
+    final (portonG, paramsG) =
+        _portones.portonGrupos(ocultarGrupos, ocultarMetadatosGrupos);
+    // La clave es la consulta ya traducida (where + params +
+    // portones): dos filtros que traducen igual cuentan igual,
+    // y los grupos ocultos van explícitos porque viajan por la
+    // tabla temporal, no por params.
+    final clave = jsonEncode([
+      where,
+      params,
+      porton,
+      paramsPorton,
+      portonG,
+      ocultarGrupos.toList()..sort(),
+      ocultarMetadatosGrupos.toList()..sort(),
+    ]);
+    final cambios = _preparadas.selectPreparada(
+        'SELECT total_changes() AS t', const []).first['t'] as int;
+    final version = _preparadas
+        .selectPreparada('PRAGMA data_version', const [])
+        .first
+        .values
+        .first as int;
+    final cacheado = _conteosCache.remove(clave);
+    if (cacheado != null && cacheado.$1 == cambios && cacheado.$2 == version) {
+      _conteosCache[clave] = cacheado; // reinsertar: queda reciente
+      return cacheado.$3;
+    }
+    final conteo = _preparadas.selectPreparada(
+        'SELECT COUNT(*) AS c FROM events WHERE ($where) '
+        'AND $porton AND $portonG',
+        [...params, ...paramsPorton, ...paramsG]).first['c'] as int;
+    if (_conteosCache.length >= 64) {
+      _conteosCache.remove(_conteosCache.keys.first);
+    }
+    _conteosCache[clave] = (cambios, version, conteo);
+    return conteo;
+  }
+
+  /// NIP-67 pista `auth`: ¿hay algún evento que matchee los
+  /// filtros y quedó oculto por no estar autenticado (gift
+  /// wrap 1059 o grupo privado NIP-29)? Es una
+  /// existencia con LIMIT 1 sobre el índice kind/created_at, no
+  /// un conteo: antes el handler juntaba TODOS los destinatarios
+  /// 1059 de la base y recontaba con un `IN` de ese tamaño en
+  /// cada REQ anónimo (medido con banco Python, 20.000 wraps:
+  /// REQ kinds[1] limit1 tardaba ~134 ms aunque el filtro ni
+  /// podía matchear un 1059).
+  bool hayOcultosPorAuth(List<Filtro> filtros,
+      {Set<String> ocultarGrupos = const {},
+      Set<String> ocultarMetadatosGrupos = const {}}) {
+    if (filtros.isEmpty) return false;
+    final consultas = [for (final f in filtros) filtroASql(f)];
+    final (where, params) = dondeOConsultas(consultas);
+    final (portonG, paramsG) =
+        _portones.portonGrupos(ocultarGrupos, ocultarMetadatosGrupos);
+    // Oculto = matchea pero no se sirve anónimo: DM legacy
+    // kind 4 (NIP-04), gift wrap 1059,
+    // datos de app 78/30078 (NIP-78), borradores 31234/1234/
+    // 10013 (NIP-37) o mensaje/metadata de grupo
+    // privado (NIP-29); autenticarse podría revelarlo, de ahí la
+    // pista. Sin grupos ocultos solo quedan los kinds privados
+    // y la condición de kind va primero y sola, sin OR: con el
+    // OR el planificador no usaba el índice (kind, created_at)
+    // y probaba el filtro contra cada candidato — con search
+    // común sobre 60.000 eventos eran ~51 ms de esta pista sola
+    // (banco/bench_busqueda.py), contra ~0 sin eventos privados
+    // entrando por el índice de kind.
+    if (ocultarGrupos.isEmpty && ocultarMetadatosGrupos.isEmpty) {
+      return _preparadas
+          .selectPreparada(
+              'SELECT 1 FROM events WHERE kind IN '
+              '(4, 1059, 78, 30078, 31234, 1234, 10013) '
+              'AND ($where) LIMIT 1',
+              params)
+          .isNotEmpty;
+    }
+    return _preparadas.selectPreparada(
+        'SELECT 1 FROM events WHERE ($where) '
+        'AND (kind IN (4, 1059, 78, 30078, 31234, 1234, 10013) '
+        'OR NOT ($portonG)) LIMIT 1',
+        [...params, ...paramsG]).isNotEmpty;
+  }
+
+  int get cantidad {
+    _purgarExpirados();
+    return _db.select('SELECT COUNT(*) AS c FROM events').first['c'] as int;
+  }
+
+  /// Registros (created_at, id) que matchean un filtro, para
+  /// negentropy NIP-77. [limite] acota la SELECT: el handler pide
+  /// tope+1 y rechaza si vino la fila extra, sin cargar el set
+  /// entero para recién ahí chequear el tope — medido con
+  /// banco/bench_neg_limite.py (400.000 kind 1): cada NEG-OPEN
+  /// rechazado tardaba 668 ms de mediana cargando todo, contra
+  /// 81 ms con LIMIT 50001, y ese tiempo bloquea el
+  /// isolate que atiende a todos los demás clientes.
+  List<(int, String)> registros(Filtro filtro,
+      {required int limite,
+      Set<String> autenticados = const {},
+      Set<String> ocultarGrupos = const {},
+      Set<String> ocultarMetadatosGrupos = const {}}) {
+    _purgarExpirados();
+    final consulta = filtroASql(filtro);
+    final (donde, paramsDonde) = dondeOConsultas([consulta]);
+    final (porton, params) = _portones.portonPrivados(autenticados);
+    final (portonG, paramsG) =
+        _portones.portonGrupos(ocultarGrupos, ocultarMetadatosGrupos);
+    return [
+      for (final f in _preparadas.selectPreparada(
+          'SELECT created_at, id FROM events WHERE ($donde) '
+          'AND $porton AND $portonG ORDER BY created_at ASC, id ASC '
+          'LIMIT ?',
+          [...paramsDonde, ...params, ...paramsG, limite]))
+        (f['created_at'] as int, f['id'] as String),
+    ];
+  }
+}

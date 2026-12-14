@@ -1,0 +1,146 @@
+/// Sentencias SQLite preparadas y caches acotadas del almacén:
+/// el camino caliente prepara una vez y reusa (persistent).
+library;
+
+import 'package:sqlite3/sqlite3.dart';
+
+class SentenciasPreparadas {
+  SentenciasPreparadas(this._db);
+
+  final Database _db;
+
+  // Prepared statements del camino caliente (paquete sqlite3:
+  // prepare una vez, execute con parámetros; persistent = reuso).
+  PreparedStatement? _stmtInsert;
+  PreparedStatement? _stmtExiste;
+  PreparedStatement? _stmtExisteConFirma;
+  PreparedStatement? _stmtBorradoId;
+  PreparedStatement? _stmtBorradoCoord;
+  PreparedStatement? _stmtBegin;
+  PreparedStatement? _stmtCommit;
+  PreparedStatement? _stmtRollback;
+  PreparedStatement? _stmtBorrarTags;
+  PreparedStatement? _stmtBorrarEvento;
+
+  // BEGIN/COMMIT/ROLLBACK preparados: `guardar` los corría con
+  // `_db.execute`, que re-parsea el SQL en cada evento nuevo
+  // (~1,4 µs el par vacío). Con el INSERT de tags cacheado por
+  // cantidad (abajo), la transacción+tags de 2 baja de ~44 a
+  // ~38 µs (banco/bench_transaccion.dart, rondas alternadas).
+  PreparedStatement get begin =>
+      _stmtBegin ??= _db.prepare('BEGIN IMMEDIATE', persistent: true);
+  PreparedStatement get commit =>
+      _stmtCommit ??= _db.prepare('COMMIT', persistent: true);
+  PreparedStatement get rollback =>
+      _stmtRollback ??= _db.prepare('ROLLBACK', persistent: true);
+
+  PreparedStatement get insert => _stmtInsert ??= _db.prepare(
+      'INSERT INTO events '
+      '(id, pubkey, created_at, kind, tags, content, sig, expiration) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      persistent: true);
+
+  PreparedStatement get existe => _stmtExiste ??=
+      _db.prepare('SELECT 1 FROM events WHERE id = ?', persistent: true);
+
+  PreparedStatement get existeConFirma => _stmtExisteConFirma ??= _db.prepare(
+      'SELECT 1 FROM events WHERE id = ? AND sig = ?',
+      persistent: true);
+
+  PreparedStatement get borradoId => _stmtBorradoId ??= _db.prepare(
+      'SELECT 1 FROM borrados_id WHERE id = ? AND pubkey = ?',
+      persistent: true);
+
+  PreparedStatement get borradoCoord => _stmtBorradoCoord ??= _db.prepare(
+      'SELECT hasta FROM borrados_coord '
+      'WHERE kind = ? AND pubkey = ? AND d = ?',
+      persistent: true);
+
+  /// Cache de SELECT preparadas por texto SQL: la forma de la
+  /// consulta se repite entre REQ (mismos filtros, portones y
+  /// orden), pero `_db.select` re-parseaba el SQL en cada una
+  /// (~9 µs medidos con banco/bench_purga.dart: la purga sola
+  /// costaba 9,8 µs/op sin nada que purgar, ~15% de un REQ
+  /// limit=1). Acotada a 64 formas con desalojo del más viejo:
+  /// un cliente que varía la cantidad de valores del filtro
+  /// genera formas nuevas, pero no puede hacer crecer la cache
+  /// sin límite. Todo el acceso es sincrónico en un isolate,
+  /// así que reusar/cerrar statements no se intercala con otra
+  /// consulta en vuelo.
+  final _selectsPreparadas = <String, PreparedStatement>{};
+
+  ResultSet selectPreparada(String sql, List<Object?> params) {
+    var stmt = _selectsPreparadas.remove(sql);
+    if (stmt == null) {
+      if (_selectsPreparadas.length >= 64) {
+        final vieja = _selectsPreparadas.keys.first;
+        _selectsPreparadas.remove(vieja)!.close();
+      }
+      stmt = _db.prepare(sql, persistent: true);
+    }
+    _selectsPreparadas[sql] = stmt; // reinsertar: queda como reciente
+    return stmt.select(params);
+  }
+
+  // INSERT de tags preparado por cantidad de tags útiles: la
+  // forma se repite entre eventos (2-5 tags típicos) y armar +
+  // parsear el multi-fila por evento costaba ~4-5 µs de los
+  // ~257 µs de guardar uno nuevo. Cache acotada como la de
+  // SELECTs: variar la cantidad no la hace crecer sin límite.
+  final _insertTagsPorCantidad = <int, PreparedStatement>{};
+
+  void indexarTags(String eventId, List<List<String>> tags) {
+    final utiles = [
+      for (final t in tags)
+        if (t.length >= 2 && t[0].length == 1) t,
+    ];
+    if (utiles.isEmpty) return;
+    var stmt = _insertTagsPorCantidad.remove(utiles.length);
+    if (stmt == null) {
+      if (_insertTagsPorCantidad.length >= 64) {
+        final vieja = _insertTagsPorCantidad.keys.first;
+        _insertTagsPorCantidad.remove(vieja)!.close();
+      }
+      stmt = _db.prepare(
+          'INSERT OR IGNORE INTO event_tags (event_id, name, value) VALUES '
+          '${List.filled(utiles.length, '(?, ?, ?)').join(', ')}',
+          persistent: true);
+    }
+    _insertTagsPorCantidad[utiles.length] = stmt;
+    stmt.execute([
+      for (final t in utiles) ...[eventId, t[0], t[1]]
+    ]);
+  }
+
+  void borrarEvento(String id) {
+    (_stmtBorrarTags ??= _db.prepare(
+            'DELETE FROM event_tags WHERE event_id = ?',
+            persistent: true))
+        .execute([id]);
+    (_stmtBorrarEvento ??=
+            _db.prepare('DELETE FROM events WHERE id = ?', persistent: true))
+        .execute([id]);
+  }
+
+  /// Cierra todas las sentencias preparadas y caches.
+  void cerrar() {
+    _stmtInsert?.close();
+    _stmtExiste?.close();
+    _stmtExisteConFirma?.close();
+    _stmtBorradoId?.close();
+    _stmtBorradoCoord?.close();
+    _stmtBegin?.close();
+    _stmtCommit?.close();
+    _stmtRollback?.close();
+    _stmtBorrarTags?.close();
+    _stmtBorrarEvento?.close();
+    for (final stmt in _insertTagsPorCantidad.values) {
+      stmt.close();
+    }
+    _insertTagsPorCantidad.clear();
+    for (final stmt in _selectsPreparadas.values) {
+      stmt.close();
+    }
+    _selectsPreparadas.clear();
+  }
+}
