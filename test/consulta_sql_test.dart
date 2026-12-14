@@ -81,6 +81,19 @@ void main() {
       [
         {'#t': ['tema2']}
       ],
+      // Varios valores de una letra: una rama por valor
+      // (bench_tag_valores.py), mismo resultado que Dart.
+      [
+        {'#t': ['tema1', 'tema3'], 'limit': 10}
+      ],
+      [
+        {'#t': ['tema0', 'tema2', 'tema4'], 'kinds': [1],
+         'until': 1700000030, 'limit': 7}
+      ],
+      [
+        {'#t': ['tema1', 'noexiste'], 'authors': [hexDe('autor-2')],
+         'limit': 5}
+      ],
       [
         {'#e': [hexDe('ev-5')], '#p': [hexDe('autor-1')]}
       ],
@@ -210,5 +223,53 @@ void main() {
     expect([for (final f in indices) f['name']],
         isNot(contains('idx_event_tags_name_value')));
     check.close();
+  });
+
+  test('tag con varios valores: dedupe entre ramas y hayMas', () async {
+    final dir = await Directory.systemTemp.createTemp('consulta_tag_valores');
+    addTearDown(() => dir.delete(recursive: true));
+    final almacen = AlmacenSqlite.abrir('${dir.path}/relay.db');
+    Evento conTemas(int i, List<String> temas, {int kind = 1}) => Evento(
+          id: hexDe('multi-$i'),
+          pubkey: hexDe('autor-multi'),
+          createdAt: 1700000000 + i,
+          kind: kind,
+          tags: [
+            for (final t in temas) ['t', t],
+            if (kind == 1059) ['p', hexDe('destinatario')],
+          ],
+          content: 'nota $i',
+          sig: hexDe('sig-multi-$i') + hexDe('sig2-multi-$i'),
+        );
+    // El más nuevo trae ambos valores: viene en las dos ramas
+    // y tiene que salir una sola vez, sin comerse el limit.
+    almacen.guardar(conTemas(5, ['tema', 'otro']));
+    almacen.guardar(conTemas(4, ['tema']));
+    almacen.guardar(conTemas(3, ['otro']));
+    almacen.guardar(conTemas(2, ['tema', 'otro']));
+    almacen.guardar(conTemas(1, ['ajeno']));
+    final filtro = Filtro({'#t': ['tema', 'otro'], 'limit': 3});
+    final r = almacen.consultarIdsConMas([filtro]);
+    expect(r.ids, [hexDe('multi-5'), hexDe('multi-4'), hexDe('multi-3')]);
+    expect(r.hayMas, isTrue);
+    final textos = almacen.consultarTextosConMas([filtro]);
+    expect(textos.textos.length, 3);
+    expect(textos.hayMas, isTrue);
+    // Sin limit que corte: los 4 únicos, hayMas falso.
+    final todos = almacen.consultarIdsConMas([
+      Filtro({'#t': ['tema', 'otro'], 'limit': 10})
+    ]);
+    expect(todos.ids.toSet().length, 4);
+    expect(todos.hayMas, isFalse);
+    // Pista auth: un 1059 con uno de los valores la enciende;
+    // con valores ajenos, no.
+    expect(almacen.hayOcultosPorAuth([Filtro({'#t': ['tema', 'otro']})]),
+        isFalse);
+    almacen.guardar(conTemas(6, ['otro'], kind: 1059));
+    expect(almacen.hayOcultosPorAuth([Filtro({'#t': ['tema', 'otro']})]),
+        isTrue);
+    expect(almacen.hayOcultosPorAuth([Filtro({'#t': ['ajeno', 'nada']})]),
+        isFalse);
+    almacen.cerrar();
   });
 }

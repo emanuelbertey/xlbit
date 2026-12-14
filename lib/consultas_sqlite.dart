@@ -180,49 +180,78 @@ class ConsultasSqlite {
       // bm25; con solo términos cortos queda la expresión de
       // apariciones sobre el escaneo, como antes.
       final matchFts = consulta.matchFts;
-      // Tag único sin search: maneja el índice (name, value,
-      // created_at DESC, event_id) de event_tags y el orden sale
-      // de ahí, cortando en el LIMIT (consulta_sql.dart). Las
-      // cotas since/until se repiten sobre event_tags.created_at
-      // para que el rango del índice las use: sin la de until,
-      // un until viejo caminaba todas las coincidencias nuevas
-      // probando el evento (43 ms de SQL con 30.000 #t contra
-      // 0,07 con la cota). El resto de condiciones (kinds,
-      // authors, portones) filtra sobre la fila probada; si otra
+      // Una sola letra de tag sin search: maneja el índice
+      // (name, value, created_at DESC, event_id) de event_tags
+      // y el orden sale de ahí, cortando en el LIMIT
+      // (consulta_sql.dart). Las cotas since/until se repiten
+      // sobre event_tags.created_at para que el rango del
+      // índice las use: sin la de until, un until viejo
+      // caminaba todas las coincidencias nuevas probando el
+      // evento (43 ms de SQL con 30.000 #t contra 0,07 con la
+      // cota). El resto de condiciones (kinds, authors,
+      // portones) filtra sobre la fila probada; si otra
       // condición es mucho más selectiva, el planificador puede
       // manejar desde ella igual, porque es un JOIN común.
-      final tagUnico = consulta.terminos.isEmpty ? consulta.tagUnico : null;
+      // Con varios valores va una rama por valor (abajo): cada
+      // una corta en limite+1 caminando su rango, en vez de
+      // materializar todos los ids de todos los valores con el
+      // `IN` del where — #t [tema, otro] con 30.000
+      // coincidencias cada uno y limit=50 tardaba 735 ms por
+      // WebSocket, x10 valores 825 ms
+      // (banco/bench_tag_valores.py). El tope de valores y el
+      // de parámetros totales (cada rama repite el resto de la
+      // consulta: authors/portones grandes por rama pasarían
+      // el límite de variables de SQLite) dejan el `IN` de
+      // siempre para filtros desmesurados.
+      final tagLetra = consulta.terminos.isEmpty ? consulta.tagLetra : null;
+      final valoresTag = tagLetra?.$2 ?? const <String>[];
+      final paramsPorRama = consulta.paramsSinTag.length +
+          paramsPorton.length +
+          paramsG.length +
+          4;
+      final porRamas = tagLetra != null &&
+          valoresTag.length <= maxValoresTagRamas &&
+          valoresTag.length * paramsPorRama <= 30000;
       final desde = matchFts != null
           ? 'events JOIN events_fts ON events_fts.rowid = events.rowid'
-          : tagUnico != null
+          : porRamas
               ? 'events JOIN event_tags '
                   'ON event_tags.event_id = events.id'
               : 'events';
       final orden = matchFts != null
           ? 'bm25(events_fts) ASC, events.created_at DESC, events.id ASC'
-          : tagUnico != null
+          : porRamas
               ? 'event_tags.created_at DESC, event_tags.event_id ASC'
               : consulta.relevancia == null
                   ? 'created_at DESC, id ASC'
                   : '(${consulta.relevancia}) DESC, created_at DESC, id ASC';
-      final donde = tagUnico == null
+      final donde = !porRamas
           ? consulta.where
-          : '${consulta.whereSinTagUnico} AND event_tags.name = ? '
+          : '${consulta.whereSinTag} AND event_tags.name = ? '
               'AND event_tags.value = ?'
               '${filtro.since == null ? '' : ' AND event_tags.created_at >= ?'}'
               '${filtro.until == null ? '' : ' AND event_tags.created_at <= ?'}';
-      final paramsDonde = tagUnico == null
-          ? consulta.params
-          : [
-              ...consulta.paramsSinTagUnico,
-              tagUnico.$1,
-              tagUnico.$2,
-              if (filtro.since != null) filtro.since,
-              if (filtro.until != null) filtro.until,
-            ];
+      List<Object?> paramsRama(String valor) => [
+            ...consulta.paramsSinTag,
+            tagLetra!.$1,
+            valor,
+            if (filtro.since != null) filtro.since,
+            if (filtro.until != null) filtro.until,
+            ...paramsPorton,
+            ...paramsG,
+            limite + 1,
+          ];
       // Con `search`, primero la ventana reciente acotada; la
       // exacta de abajo queda para término raro/viejo, donde
       // rankear todo es barato (ver _filasVentanaBusqueda).
+      // Tag con varios valores: una rama por valor unidas con
+      // UNION ALL; un evento con dos de los valores viene en
+      // dos ramas y el GROUP BY id de afuera lo deja una vez
+      // (las filas duplicadas son idénticas), ordenando y
+      // cortando en limite+1 únicos — alcanza con limite+1 por
+      // rama porque los limite+1 primeros del total están entre
+      // los limite+1 primeros de su valor. Así la pista
+      // `hayMas` de abajo sigue valiendo tal cual.
       final filas = (consulta.terminos.isEmpty
               ? null
               : _ventana.filasVentanaBusqueda(
@@ -234,20 +263,36 @@ class ConsultasSqlite {
                   paramsG: paramsG,
                   limite: limite,
                 )) ??
-          _preparadas.selectPreparada(
-            'SELECT $columnas FROM $desde WHERE $donde AND $porton '
-            'AND $portonG '
-            '${matchFts == null ? '' : 'AND events_fts MATCH ? '}'
-            'ORDER BY $orden LIMIT ?',
-            [
-              ...paramsDonde,
-              ...paramsPorton,
-              ...paramsG,
-              if (matchFts != null) matchFts,
-              if (matchFts == null) ...consulta.paramsRelevancia,
-              limite + 1
-            ],
-          );
+          (porRamas && valoresTag.length > 1
+              ? _preparadas.selectPreparada(
+                  'SELECT * FROM (${[
+                    for (final _ in valoresTag)
+                      'SELECT * FROM (SELECT $columnas FROM $desde '
+                          'WHERE $donde AND $porton AND $portonG '
+                          'ORDER BY $orden LIMIT ?)',
+                  ].join(' UNION ALL ')}) '
+                  'GROUP BY id ORDER BY created_at DESC, id ASC LIMIT ?',
+                  [
+                    for (final valor in valoresTag) ...paramsRama(valor),
+                    limite + 1,
+                  ],
+                )
+              : _preparadas.selectPreparada(
+                  'SELECT $columnas FROM $desde WHERE $donde AND $porton '
+                  'AND $portonG '
+                  '${matchFts == null ? '' : 'AND events_fts MATCH ? '}'
+                  'ORDER BY $orden LIMIT ?',
+                  porRamas
+                      ? paramsRama(valoresTag.single)
+                      : [
+                          ...consulta.params,
+                          ...paramsPorton,
+                          ...paramsG,
+                          if (matchFts != null) matchFts,
+                          if (matchFts == null) ...consulta.paramsRelevancia,
+                          limite + 1,
+                        ],
+                ));
       for (final f in filas.take(limite)) {
         final e = desdeFila(f);
         if (vistos.add(idDe(e))) salida.add(e);

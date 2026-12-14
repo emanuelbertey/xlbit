@@ -7,6 +7,17 @@ library;
 import 'busqueda.dart';
 import 'filtro.dart';
 
+/// Tope de valores de una letra de tag para resolverla por
+/// ramas (una por valor, consultas_sqlite.dart) o probándola
+/// por PK en la pista auth (conteos_sqlite.dart): cada rama
+/// repite el resto de la consulta y sus parámetros, así que
+/// con cientos de valores el SQL y los parámetros crecen por
+/// valor y el camino `IN` de siempre vuelve a convenir (los
+/// valores raros en masa ya entraban por índice ahí; lo caro
+/// era materializar valores comunes, y seguir 128 hashtags o
+/// menciones ya es un filtro ancho).
+const maxValoresTagRamas = 128;
+
 class ConsultaSql {
   ConsultaSql(this.where, this.params,
       {this.relevancia,
@@ -15,9 +26,9 @@ class ConsultaSql {
       this.terminos = const [],
       this.whereSinSearch = '1',
       this.paramsSinSearch = const [],
-      this.tagUnico,
-      this.whereSinTagUnico = '1',
-      this.paramsSinTagUnico = const []});
+      this.tagLetra,
+      this.whereSinTag = '1',
+      this.paramsSinTag = const []});
 
   /// Condición sin la palabra WHERE; `0` si nada puede coincidir.
   final String where;
@@ -62,21 +73,26 @@ class ConsultaSql {
   /// trigramas: queda solo el LIKE, como antes.
   final String? matchFts;
 
-  /// Tag único con un solo valor (`#t: [tema]`), si el filtro
-  /// trae exactamente uno, y la condición sin él. La consulta
-  /// ordenada por fecha (consultas_sqlite.dart) maneja desde el
-  /// índice (name, value, created_at DESC, event_id) de
-  /// event_tags con un JOIN y ordena por esa fecha, cortando en
-  /// el LIMIT; la condición `id IN (SELECT ...)` del [where]
-  /// materializaba todos los ids del tag y ordenaba antes del
-  /// LIMIT — un #t con 30.000 coincidencias y limit=50 tardaba
-  /// 160-324 ms por WebSocket contra 0,8 ms de un tag raro
-  /// (banco/bench_tag_comun.py). Con varios valores o varias
-  /// letras no hay un solo rango ordenado que caminar y queda
-  /// el [where] de siempre, igual que en COUNT/registros.
-  final (String, String)? tagUnico;
-  final String whereSinTagUnico;
-  final List<Object?> paramsSinTagUnico;
+  /// Única letra de tag del filtro (`#t: [tema, otro]`), si
+  /// trae exactamente una con valores, y la condición sin ella.
+  /// La consulta ordenada por fecha (consultas_sqlite.dart)
+  /// maneja desde el índice (name, value, created_at DESC,
+  /// event_id) de event_tags: un JOIN por valor, cada rama
+  /// caminando su rango ya ordenado y cortando en el LIMIT, y
+  /// con varios valores las ramas se unen con UNION ALL y se
+  /// deduplican por id afuera. La condición
+  /// `id IN (SELECT ...)` del [where] materializaba todos los
+  /// ids del tag y ordenaba antes del LIMIT — un #t con 30.000
+  /// coincidencias y limit=50 tardaba 160-324 ms por WebSocket
+  /// contra 0,8 ms de un tag raro (banco/bench_tag_comun.py), y
+  /// con dos valores comunes 735 ms, x10 valores 825 ms
+  /// (banco/bench_tag_valores.py). Con varias letras no hay un
+  /// solo rango ordenado que caminar y queda el [where] de
+  /// siempre, igual que en COUNT/registros (contar exacto sí
+  /// tiene que tocar todas las coincidencias; tiene cache).
+  final (String, List<String>)? tagLetra;
+  final String whereSinTag;
+  final List<Object?> paramsSinTag;
 }
 
 /// Rango [prefijo, sucesor) equivalente a startsWith, usable por
@@ -155,13 +171,13 @@ ConsultaSql filtroASql(Filtro f) {
     params.add(f.until);
   }
   // Foto antes de los tags: la condición sin el tag único, para
-  // la consulta que maneja desde event_tags (ver tagUnico). Los
+  // la consulta que maneja desde event_tags (ver tagLetra). Los
   // LIKE de search se agregan después a ambas.
   final condSinTag = List<String>.of(cond);
   final paramsSinTag = List<Object?>.of(params);
-  final tagUnico =
-      f.tagsFiltro.length == 1 && f.tagsFiltro.values.single.length == 1
-          ? (f.tagsFiltro.keys.single, f.tagsFiltro.values.single.single)
+  final tagLetra =
+      f.tagsFiltro.length == 1 && f.tagsFiltro.values.single.isNotEmpty
+          ? (f.tagsFiltro.keys.single, f.tagsFiltro.values.single)
           : null;
   for (final tag in f.tagsFiltro.entries) {
     if (tag.value.isEmpty) {
@@ -210,9 +226,9 @@ ConsultaSql filtroASql(Filtro f) {
       terminos: terminos,
       whereSinSearch: whereSinSearch,
       paramsSinSearch: paramsSinSearch,
-      tagUnico: tagUnico,
-      whereSinTagUnico: condSinTag.isEmpty ? '1' : condSinTag.join(' AND '),
-      paramsSinTagUnico: paramsSinTag,
+      tagLetra: tagLetra,
+      whereSinTag: condSinTag.isEmpty ? '1' : condSinTag.join(' AND '),
+      paramsSinTag: paramsSinTag,
       matchFts: indexables.isEmpty
           ? null
           : indexables

@@ -137,27 +137,36 @@ class ConteosSqlite {
     // común sobre 60.000 eventos eran ~51 ms de esta pista sola
     // (banco/bench_busqueda.py), contra ~0 sin eventos privados
     // entrando por el índice de kind.
-    // Un solo filtro con tag único: JOIN contra event_tags en
-    // vez del `id IN (SELECT ...)` del where, que materializa
-    // todos los ids del tag antes de probar el primer kind —
-    // un REQ #t con 30.000 coincidencias y sin kinds (la pista
-    // corre porque podría matchear un 1059) pagaba 160-324 ms
-    // en esta existencia sola, con la consulta de eventos ya
-    // resuelta por el índice de tags (banco/bench_tag_comun.py).
-    // Con el JOIN el planificador maneja desde el kind privado
-    // o desde el tag, lo que sea más chico, y corta en LIMIT 1.
+    // Un solo filtro con una sola letra de tag: JOIN contra
+    // event_tags en vez del `id IN (SELECT ...)` del where,
+    // que materializa todos los ids del tag antes de probar el
+    // primer kind — un REQ #t con 30.000 coincidencias y sin
+    // kinds (la pista corre porque podría matchear un 1059)
+    // pagaba 160-324 ms en esta existencia sola, con la
+    // consulta de eventos ya resuelta por el índice de tags
+    // (banco/bench_tag_comun.py), y con dos valores comunes
+    // otros tanto (banco/bench_tag_valores.py). Con el JOIN el
+    // planificador maneja desde el kind privado probando el
+    // tag por PK (value IN con los valores, una sonda por
+    // valor y evento privado) o desde el tag, lo que sea más
+    // chico, y corta en LIMIT 1. El mismo tope de valores que
+    // las ramas de consultas_sqlite.dart: con cientos de
+    // valores las sondas por evento privado salen más caras
+    // que materializar, y queda el where de siempre.
     final unica = consultas.length == 1 ? consultas.single : null;
-    final tagUnico = unica?.tagUnico;
-    final desde = tagUnico == null
+    final tagLetra = unica?.tagLetra;
+    final porTag = tagLetra != null && tagLetra.$2.length <= maxValoresTagRamas;
+    final desde = !porTag
         ? 'events'
         : 'events JOIN event_tags ON event_tags.event_id = events.id';
-    final donde = tagUnico == null
+    final donde = !porTag
         ? '($where)'
-        : '(${unica!.whereSinTagUnico} AND event_tags.name = ? '
-            'AND event_tags.value = ?)';
-    final paramsDonde = tagUnico == null
+        : '(${unica!.whereSinTag} AND event_tags.name = ? '
+            'AND event_tags.value IN '
+            '(${List.filled(tagLetra.$2.length, '?').join(', ')}))';
+    final paramsDonde = !porTag
         ? params
-        : [...unica!.paramsSinTagUnico, tagUnico.$1, tagUnico.$2];
+        : [...unica!.paramsSinTag, tagLetra.$1, ...tagLetra.$2];
     if (ocultarGrupos.isEmpty && ocultarMetadatosGrupos.isEmpty) {
       // CROSS JOIN: events primero, para que entre por el índice
       // de kind privado y pruebe el tag por PK. Sin fijar el
@@ -165,7 +174,7 @@ class ConteosSqlite {
       // del tag probando el kind de cada evento, aunque no
       // hubiera ni un evento privado (110 ms del REQ #t en el
       // banco, contra 0,01 ms de SQL entrando por kind).
-      final desdeKind = tagUnico == null
+      final desdeKind = !porTag
           ? desde
           : 'events CROSS JOIN event_tags '
               'ON event_tags.event_id = events.id';
