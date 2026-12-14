@@ -37,7 +37,8 @@ class ConsultaSql {
       this.paramsSinTags = const [],
       this.kindsRamas = const [],
       this.whereSinKinds = '1',
-      this.paramsSinKinds = const []});
+      this.paramsSinKinds = const [],
+      this.authorsExactos = false});
 
   /// Condición sin la palabra WHERE; `0` si nada puede coincidir.
   final String where;
@@ -125,6 +126,16 @@ class ConsultaSql {
   final List<int> kindsRamas;
   final String whereSinKinds;
   final List<Object?> paramsSinKinds;
+
+  /// El filtro trae authors exactos (hex64) y no trae ids:
+  /// la consulta ordenada puede forzar el índice
+  /// (pubkey, created_at DESC, id) con INDEXED BY
+  /// (consultas_sqlite.dart) y la pista `auth` el de kind
+  /// (conteos_sqlite.dart), porque con muchos authors el
+  /// planificador elige mal en ambas (ver esos archivos). Un
+  /// prefijo corto interno no es igualdad por índice y con
+  /// ids manda la PK, así que ahí no se fuerza nada.
+  final bool authorsExactos;
 }
 
 /// Rango [prefijo, sucesor) equivalente a startsWith, usable por
@@ -286,6 +297,10 @@ ConsultaSql filtroASql(Filtro f) {
           : const [],
       whereSinKinds: condSinKinds.isEmpty ? '1' : condSinKinds.join(' AND '),
       paramsSinKinds: paramsSinKinds,
+      authorsExactos: f.ids == null &&
+          f.authors != null &&
+          f.authors!.isNotEmpty &&
+          f.authors!.every((a) => a.length == 64),
       matchFts: indexables.isEmpty
           ? null
           : indexables

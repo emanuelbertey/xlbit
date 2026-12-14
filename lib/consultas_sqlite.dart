@@ -234,7 +234,32 @@ class ConsultasSqlite {
       // conductora de arriba (el kind se prueba sobre la fila
       // del tag) y con search la ventana/FTS. Mismo tope de
       // parámetros totales que las ramas de tag.
+      // Varios authors sin tags ni search: la consulta plana
+      // con INDEXED BY al índice de pubkey (abajo), no ramas
+      // por author ni por kind. El `pubkey IN (?, ...)` con
+      // ese índice ya corta por author en el LIMIT (SQLite
+      // entra por cada valor y el temp B-tree de orden solo
+      // junta limite+1 por author: x100 authors prolíficos
+      // 0,41 ms de SQL), pero sin forzar, con x500 el
+      // planificador flipa a escanear idx_events_created
+      // probando el pubkey fila por fila — 58 ms de SQL
+      // devolviendo 51 filas, contra 2,45 forzando el índice
+      // (banco/bench_authors_valores.py). Ramas UNION ALL por
+      // author salían peores (11,5 ms a x100: materializan
+      // limite+1 filas por author y ordenan el total). Con
+      // kinds varios manda esto sobre las ramas de kinds:
+      // cada author prueba el kind sobre sus filas recientes,
+      // en vez de caminar lo nuevo de otros probando el
+      // pubkey. El costo aceptado: un until muy viejo ya no
+      // entra por idx_events_created (x500: 0,40 -> 2,45 ms),
+      // acotado por la cantidad de authors.
+      final authorsPorIndice = !porRamas &&
+          consulta.terminos.isEmpty &&
+          consulta.tagLetras.isEmpty &&
+          consulta.authorsExactos &&
+          (filtro.authors?.length ?? 0) >= 2;
       final porRamasKinds = !porRamas &&
+          !authorsPorIndice &&
           consulta.terminos.isEmpty &&
           consulta.tagLetras.isEmpty &&
           consulta.kindsRamas.isNotEmpty &&
@@ -258,7 +283,9 @@ class ConsultasSqlite {
               : porRamas
                   ? 'events JOIN event_tags '
                       'ON event_tags.event_id = events.id'
-                  : 'events';
+                  : authorsPorIndice
+                      ? 'events INDEXED BY idx_events_pubkey_created'
+                      : 'events';
       final orden = matchFts != null
           ? 'bm25(events_fts) ASC, events.created_at DESC, events.id ASC'
           : porRamas

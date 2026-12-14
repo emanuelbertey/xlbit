@@ -193,9 +193,24 @@ class ConteosSqlite {
       // del tag probando el kind de cada evento, aunque no
       // hubiera ni un evento privado (110 ms del REQ #t en el
       // banco, contra 0,01 ms de SQL entrando por kind).
+      // Con authors exactos el planificador entraba por el
+      // índice de pubkey y probaba el kind en CADA evento de
+      // esos authors antes de concluir que no hay ocultos:
+      // el feed de 100 cuentas prolíficas (600 eventos c/u)
+      // pagaba esta pista sola ~173 ms de SQL (46,8 ms el REQ
+      // entero por WebSocket, banco/bench_authors_valores.py),
+      // aunque no hubiera ni un evento privado. INDEXED BY
+      // al índice de kind lo deja en 7 búsquedas (0,02 ms);
+      // si hay muchos privados, los camina probando el
+      // filtro, igual que ya hacía el caso de tags con el
+      // CROSS JOIN. Sin authors no se fuerza: con ids manda
+      // la PK y con search el FTS del where.
+      final indiceKind = unica != null && unica.authorsExactos
+          ? ' INDEXED BY idx_events_kind_created'
+          : '';
       final desdeKind = !porTag
-          ? desde
-          : 'events CROSS JOIN event_tags '
+          ? 'events$indiceKind'
+          : 'events$indiceKind CROSS JOIN event_tags '
               'ON event_tags.event_id = events.id${otras!.joins}';
       return _preparadas
           .selectPreparada(
