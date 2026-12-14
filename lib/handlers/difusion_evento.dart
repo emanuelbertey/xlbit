@@ -45,7 +45,7 @@ void difundirEvento(Sesion sesion, Evento evento) {
   // NIP-29: el portón de grupo se resuelve una vez por evento
   // (tags + estado), no por cliente (ver portonGrupo en porton_grupo.dart).
   final porton = portonGrupo(sesion, evento);
-  // Solo las suscripciones candidatas por kind/autor
+  // Solo las suscripciones candidatas por kind/autor/tag
   // (índices en sesion.dart): antes se probaba cada
   // suscripción viva contra cada evento, aunque pidiera
   // kinds o autores ajenos. Los
