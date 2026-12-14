@@ -19,8 +19,10 @@ jobs:
       - name: Dependencias
         run: dart pub get
       - name: Analizar y probar
+        # Solo el paquete: banco/cliente_cli depende de la
+        # referencia dart_nostr, que no va en el repo.
         run: |
-          dart analyze
+          dart analyze lib bin test
           dart test
       - name: Compilar ejecutable Windows
         run: |
