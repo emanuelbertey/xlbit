@@ -42,15 +42,18 @@ void alCount(Sesion sesion, WebSocket ws, List<dynamic> mensaje) {
     return;
   }
   for (final f in crudos) {
-    final motivo = motivoFiltroInvalido(f as Map, sesion.config.maxValoresFiltro);
+    final motivo =
+        motivoFiltroInvalido(f as Map, sesion.config.maxValoresFiltro);
     if (motivo != null) {
       sesion.enviar(ws, ['CLOSED', ecoAcotado(queryId), motivo]);
       return;
     }
   }
-  final filtros = [
+  // Sin copias del mismo filtro: el COUNT exacto pagaba un OR
+  // por copia (ver filtro.dart).
+  final filtros = Filtro.sinRepetidos([
     for (final f in crudos) Filtro((f as Map).cast<String, dynamic>()),
-  ];
+  ]);
   // NIP-04/17/59/78/37/46/47: contar DM legacy kind 4, gift
   // wrap 1059/21059, 78/30078,
   // borradores 31234/1234/10013 o firma remota 24133 o billetera

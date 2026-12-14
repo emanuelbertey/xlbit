@@ -47,6 +47,23 @@
 /// que la semántica es exacta (sin falsos negativos: si el
 /// término ocurre, todos sus n-gramas ocurren).
 ///
+/// Y entre filtros de un mismo REQ/COUNT también se deduplica
+/// ([Filtro.sinRepetidos]): el tope es 10 filtros, pero nada
+/// impedía que fueran 10 copias del mismo, y cada copia pagaba
+/// su SELECT con su limit (consultas_sqlite.dart), un OR de 10
+/// condiciones idénticas en el COUNT exacto y una copia retenida
+/// por suscripción para la difusión. Medido con
+/// banco/bench_filtros_repetidos.py (20.000 kind 1, usuario
+/// Python por WS): COUNT kinds[1] x10 copias 32-49 ms contra
+/// 1,4-2,2 ms con uno, y REQ search corto limit=1 x10 copias
+/// 4,7-5,8 ms contra 1,7-2,9 ms, devolviendo lo mismo;
+/// deduplicando, x10 copias cuesta lo mismo que uno (COUNT
+/// 0,4-0,5 ms —misma clave de cache que el filtro solo— y
+/// search 1,4-1,6 ms). La
+/// comparación es por conjuntos (el orden de los valores no
+/// cambia qué matchea) y de a pares: son como mucho 10 filtros
+/// y los distintos cortan en el primer campo que difiere.
+///
 /// Y el mapa crudo no se retiene: parseado el filtro, [Filtro]
 /// guarda solo los campos que usa. Antes guardaba también el
 /// `raw` entero, así que el relleno de una clave desconocida
@@ -132,6 +149,53 @@ class Filtro {
         for (final v in valores ?? const <String>[])
           if (v.length < 64) v,
       ];
+
+  /// [filtros] sin copias del mismo filtro (ver arriba): se
+  /// queda la primera aparición y el orden de los demás no
+  /// cambia. Con 0/1 filtros devuelve la lista tal cual.
+  static List<Filtro> sinRepetidos(List<Filtro> filtros) {
+    if (filtros.length < 2) return filtros;
+    final unicos = <Filtro>[];
+    for (final f in filtros) {
+      if (!unicos.any(f.mismoQue)) unicos.add(f);
+    }
+    return unicos;
+  }
+
+  /// true si este filtro matchea exactamente lo mismo que
+  /// [otro] y devuelve lo mismo: mismos ids/authors/kinds/tags
+  /// como conjuntos, mismos since/until/limit y mismos términos
+  /// de búsqueda (el `search` crudo puede diferir en mayúsculas
+  /// o espacios sin cambiar la semántica, ver busqueda.dart).
+  bool mismoQue(Filtro otro) {
+    if (since != otro.since ||
+        until != otro.until ||
+        limit != otro.limit ||
+        !_mismosValores(ids, otro.ids) ||
+        !_mismosValores(authors, otro.authors) ||
+        !_mismoConjunto(_kindsSet, otro._kindsSet) ||
+        !_mismosValores(terminos, otro.terminos) ||
+        _tagsSet.length != otro._tagsSet.length) {
+      return false;
+    }
+    for (final entrada in _tagsSet.entries) {
+      if (!_mismoConjunto(entrada.value, otro._tagsSet[entrada.key])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Las listas ya vienen deduplicadas del constructor: mismo
+  // largo y contención en un sentido alcanza para conjuntos.
+  static bool _mismosValores(List<String>? a, List<String>? b) =>
+      a == null || b == null
+          ? a == b
+          : a.length == b.length && a.toSet().containsAll(b);
+
+  static bool _mismoConjunto<T>(Set<T>? a, Set<T>? b) => a == null || b == null
+      ? a == b
+      : a.length == b.length && a.containsAll(b);
 
   static bool _coincideHex(
           Set<String>? exactos, List<String> prefijos, String valor) =>

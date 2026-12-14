@@ -74,6 +74,7 @@ python3 banco/difusion_ws.py               # difusión WS: 40 subs × eventos, e
 python3 banco/bench_consumidor_lento.py    # consumidor lento: cola de salida acotada, RSS
 python3 banco/bench_req_memoria.py         # REQ limit=1000 de eventos de 90 KB sin leer: RSS
 python3 banco/bench_filtro_crudo.py        # relleno en clave desconocida de filtro: no retener el crudo, RSS
+python3 banco/bench_filtros_repetidos.py   # mismo filtro x10 en REQ/COUNT: deduplicar entre filtros
 python3 banco/bench_difusion_kinds.py      # difusión indexada por kind: 18.000 filtros ajenos, ráfaga kind 1
 dart run banco/bench_req_tandas.dart       # REQ limit=1000: materializar textos vs ids+tandas
 dart run banco/bench_verificar.dart        # verificarFirma sola: costo dominante de aceptar un EVENT

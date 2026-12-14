@@ -256,6 +256,56 @@ void main() {
       expect(filtro.coincide(evento()), isTrue);
     });
 
+    test('sinRepetidos: copias del mismo filtro quedan una', () {
+      // banco/bench_filtros_repetidos.py: 10 copias pagaban 10
+      // SELECT en el REQ y un OR x10 en el COUNT exacto.
+      final base = {
+        'kinds': [1, 7],
+        'authors': ['b' * 64, 'c' * 64],
+        '#t': ['tema', 'otro'],
+        'since': 100,
+        'limit': 5,
+      };
+      final reordenado = {
+        'kinds': [7, 1, 1],
+        'authors': ['c' * 64, 'b' * 64],
+        '#t': ['otro', 'tema'],
+        'since': 100,
+        'limit': 5,
+      };
+      final distintoLimit = {...base, 'limit': 6};
+      final sinKinds = {...base}..remove('kinds');
+      final kindsVacios = {...base, 'kinds': <int>[]};
+      final unicos = Filtro.sinRepetidos([
+        Filtro(base),
+        Filtro(reordenado),
+        Filtro(distintoLimit),
+        Filtro(sinKinds),
+        Filtro(kindsVacios),
+        Filtro(base),
+      ]);
+      // Copia y reordenado salen; limit distinto, sin kinds y
+      // kinds vacío son filtros distintos (matchean distinto).
+      expect(unicos.length, 4);
+      expect(unicos.first.limit, 5);
+      // search: mayúsculas/espacios no cambian la semántica.
+      expect(
+          Filtro.sinRepetidos([
+            Filtro({'search': 'Hola  Mundo'}),
+            Filtro({'search': 'mundo hola'}),
+            Filtro({'search': 'hola'}),
+          ]).length,
+          2);
+      // 0/1 filtros: la lista pasa tal cual.
+      final uno = [
+        Filtro({
+          'kinds': [1]
+        })
+      ];
+      expect(identical(Filtro.sinRepetidos(uno), uno), isTrue);
+      expect(Filtro.sinRepetidos(const []), isEmpty);
+    });
+
     test('search con índice: contenido más corto que el término', () {
       final e = evento(content: 'ab');
       bool busca(String s) => Filtro({'search': s}).coincide(e);

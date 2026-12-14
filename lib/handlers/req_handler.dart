@@ -40,12 +40,13 @@ Future<void> alReq(Sesion sesion, WebSocket ws, List<dynamic> mensaje) async {
   }
   final crudos = mensaje.sublist(2);
   if (crudos.length > sesion.config.maxFiltros) {
-    rechazar(subId,
-        'error: ${sesion.config.maxFiltros} filtros máximo por REQ');
+    rechazar(
+        subId, 'error: ${sesion.config.maxFiltros} filtros máximo por REQ');
     return;
   }
   for (final f in crudos) {
-    final motivo = motivoFiltroInvalido(f as Map, sesion.config.maxValoresFiltro);
+    final motivo =
+        motivoFiltroInvalido(f as Map, sesion.config.maxValoresFiltro);
     if (motivo != null) {
       rechazar(subId, motivo);
       return;
@@ -59,10 +60,12 @@ Future<void> alReq(Sesion sesion, WebSocket ws, List<dynamic> mensaje) async {
         'error: ${sesion.config.maxSuscripciones} suscripciones máximo por conexión');
     return;
   }
-  final filtros = [
+  // Sin copias del mismo filtro: cada una pagaría su SELECT y
+  // quedaría retenida en la suscripción (ver filtro.dart).
+  final filtros = Filtro.sinRepetidos([
     for (final f in mensaje.sublist(2))
       Filtro((f as Map).cast<String, dynamic>()),
-  ];
+  ]);
   // NIP-04/17/59/78/37/46/47 + 42: pedir DM legacy kind 4,
   // gift wrap 1059/21059, datos de
   // app 78/30078, borradores 31234/1234/10013 o firma remota
