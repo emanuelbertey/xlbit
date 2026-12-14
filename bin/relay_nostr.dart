@@ -9,12 +9,15 @@ import 'package:relay_nostr/duckdns.dart';
 import 'package:relay_nostr/identidad.dart';
 import 'package:relay_nostr/pausa_cli.dart';
 import 'package:relay_nostr/relay.dart';
+import 'package:relay_nostr/ruta_config.dart';
 
 /// Uso: relay_nostr [puerto] [ruta_sqlite] [ruta_identidad]
 ///      [--sin-pausa]
 ///
-/// Todo lo ajustable vive en relay.toml (RELAY_CONFIG o
-/// ./relay.toml; ejemplo en relay.ejemplo.toml). Con
+/// Todo lo ajustable vive en relay.toml (RELAY_CONFIG,
+/// ./relay.toml, junto al ejecutable o en su carpeta padre
+/// —layout bin/ + raíz del zip—; ejemplo en
+/// relay.ejemplo.toml). Con
 /// [cli] config_cli = true, al arrancar pregunta dirección y
 /// token DuckDNS y si publicar en otros relays, y lo guarda.
 /// En Windows con doble clic la ventana no se cierra sola:
@@ -39,15 +42,27 @@ Future<void> _correr(List<String> args) async {
   final ruta = args.length > 1 ? args[1] : 'relay.db';
   final rutaIdentidad = args.length > 2 ? args[2] : 'relay_identidad.key';
   final identidad = IdentidadRelay.cargarOCrear(rutaIdentidad);
-  var (config, avisos) = ConfigRelay.cargar();
+  // Una sola resolución para leer y para que el asistente
+  // guarde en el mismo archivo que se leyó (doble clic en
+  // bin/ndart.exe con relay.toml en la raíz del zip).
+  final rutaToml = resolverRutaConfig(
+    entorno: Platform.environment,
+    directorioActual: Directory.current.path,
+    rutaEjecutable: Platform.resolvedExecutable,
+    existe: (r) => File(r).existsSync(),
+  );
+  // Sin archivo en ningún lado no es error: defaults sin aviso
+  // (salvo RELAY_CONFIG apuntando a un archivo que no está).
+  final hayToml = File(rutaToml).existsSync() ||
+      (Platform.environment['RELAY_CONFIG'] ?? '').isNotEmpty;
+  var (config, avisos) =
+      ConfigRelay.cargar(ruta: hayToml ? rutaToml : null);
   for (final aviso in avisos) {
     stderr.writeln('aviso: $aviso');
   }
   // Asistente config_cli: pregunta y guarda en relay.toml;
   // solo con consola interactiva (sin terminal no pregunta).
   if (config.configCli && stdin.hasTerminal && stdout.hasTerminal) {
-    final rutaToml =
-        Platform.environment['RELAY_CONFIG'] ?? 'relay.toml';
     config = AsistenteCli(rutaToml: rutaToml).correr(config);
   }
   // URL pública: la de [servidor] url, o derivada de DuckDNS
@@ -128,6 +143,9 @@ Future<void> _correr(List<String> args) async {
     caddy = ProcesoCaddy(
       subdominio: config.duckdnsSubdominio!,
       puertoRelay: puerto,
+      // Junto al relay.toml que se leyó (raíz del zip en el
+      // layout bin/ + raíz), no en un cwd impredecible.
+      rutaCaddyfile: '${File(rutaToml).parent.path}/Caddyfile',
       avisar: stdout.writeln,
     );
     caddyAndando = await caddy.iniciar();

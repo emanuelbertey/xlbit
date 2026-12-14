@@ -35,7 +35,14 @@ jobs:
           Remove-Item build/windows/bundle
           Rename-Item build/windows/bin/relay_nostr.exe ndart.exe
           Copy-Item relay.ejemplo.toml build/windows/relay.ejemplo.toml
-          Copy-Item relay.ejemplo.toml build/windows/relay.toml
+          # El relay.toml del artifact va con config_cli = true:
+          # doble clic y pregunta DuckDNS sin mover archivos
+          # (el ejemplo del repo queda en false).
+          $toml = (Get-Content relay.ejemplo.toml -Raw) -replace 'config_cli = false', 'config_cli = true'
+          [IO.File]::WriteAllText("$PWD/build/windows/relay.toml", $toml, [Text.UTF8Encoding]::new($false))
+          # Y también junto al exe en bin/, para que el doble
+          # clic ande sea cual sea el cwd.
+          Copy-Item build/windows/relay.toml build/windows/bin/relay.toml
       - name: Descargar Caddy oficial (wss, Apache-2.0)
         # Binario oficial de caddyserver/caddy, verificado
         # contra el checksums.txt oficial de la release.
@@ -51,6 +58,8 @@ jobs:
           if ($real -ne $esperado) { throw "checksum de Caddy no coincide" }
           Expand-Archive $zip -DestinationPath build\windows -Force
           Remove-Item build\windows\LICENSE, build\windows\README.md -ErrorAction SilentlyContinue
+          # También junto al exe en bin/ (doble clic sin mover nada).
+          Copy-Item build\windows\caddy.exe build\windows\bin\caddy.exe
       - name: Subir artifact
         uses: actions/upload-artifact@v4
         with:

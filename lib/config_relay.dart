@@ -19,6 +19,8 @@ library;
 
 import 'dart:io';
 
+import 'ruta_config.dart';
+
 /// Configuración efectiva del relay. Los defaults de cache
 /// suman ~464 MB (sin contar la cola de salida, que es por
 /// conexión): bajar todo a ~128 MB o subir a GB es editar los
@@ -262,16 +264,24 @@ class ConfigRelay {
   /// puntos); el resto recibe la config por constructor.
   static final actual = cargar().$1;
 
-  /// Carga relay.toml (ruta: RELAY_CONFIG, o ./relay.toml si
-  /// existe) y aplica el entorno encima. Devuelve la config y
-  /// los avisos (archivo inválido, claves desconocidas, valores
-  /// fuera de rango): nunca tira.
+  /// Carga relay.toml y aplica el entorno encima. Ruta:
+  /// explícita > RELAY_CONFIG > ./relay.toml > junto al
+  /// ejecutable > carpeta padre del ejecutable (layout
+  /// bin/ + raíz del zip Windows; ver ruta_config.dart).
+  /// Devuelve la config y los avisos (archivo inválido, claves
+  /// desconocidas, valores fuera de rango): nunca tira.
   static (ConfigRelay, List<String>) cargar(
       {String? ruta, Map<String, String>? entorno}) {
     final env = entorno ?? Platform.environment;
     final avisos = <String>[];
     var config = const ConfigRelay();
-    final camino = ruta ?? env['RELAY_CONFIG'] ?? 'relay.toml';
+    final camino = resolverRutaConfig(
+      rutaExplicita: ruta,
+      entorno: env,
+      directorioActual: Directory.current.path,
+      rutaEjecutable: Platform.resolvedExecutable,
+      existe: (r) => File(r).existsSync(),
+    );
     final archivo = File(camino);
     if (archivo.existsSync()) {
       try {
@@ -282,7 +292,7 @@ class ConfigRelay {
       } catch (e) {
         avisos.add('no pude leer $camino ($e); uso defaults');
       }
-    } else if (ruta != null || env.containsKey('RELAY_CONFIG')) {
+    } else if (ruta != null || (env['RELAY_CONFIG'] ?? '').isNotEmpty) {
       avisos.add('$camino no existe; uso defaults');
     }
     config = _desdeEntorno(config, env, avisos);

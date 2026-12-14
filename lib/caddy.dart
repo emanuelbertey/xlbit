@@ -30,7 +30,8 @@ List<int> puertosParaAbrir({
 typedef LanzarProceso = Future<Process> Function(
     String ejecutable, List<String> args);
 
-/// Busca caddy(.exe) junto al ejecutable, en el cwd o en el
+/// Busca caddy(.exe) junto al ejecutable, en su carpeta padre
+/// (layout bin/ + raíz del zip Windows), en el cwd o en el
 /// PATH, y lo corre con el Caddyfile generado.
 class ProcesoCaddy {
   ProcesoCaddy({
@@ -52,10 +53,15 @@ class ProcesoCaddy {
 
   String get _ejecutable {
     final nombre = Platform.isWindows ? 'caddy.exe' : 'caddy';
-    final juntoAlExe =
-        '${File(Platform.resolvedExecutable).parent.path}/$nombre';
-    if (File(juntoAlExe).existsSync()) return juntoAlExe;
-    if (File(nombre).existsSync()) return nombre;
+    final dirExe = File(Platform.resolvedExecutable).parent;
+    for (final candidato in [
+      '${dirExe.path}/$nombre',
+      // Raíz del zip cuando el exe está en bin/.
+      '${dirExe.parent.path}/$nombre',
+      nombre, // cwd
+    ]) {
+      if (File(candidato).existsSync()) return candidato;
+    }
     return nombre; // PATH
   }
 
