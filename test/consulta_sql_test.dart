@@ -435,4 +435,108 @@ void main() {
         isFalse);
     almacen.cerrar();
   });
+
+  test('tag común + resto raro: maneja events, dedupe y hayMas', () async {
+    final dir = await Directory.systemTemp.createTemp('consulta_tag_resto');
+    addTearDown(() => dir.delete(recursive: true));
+    final almacen = AlmacenSqlite.abrir('${dir.path}/relay.db');
+    Evento ev(int i, List<List<String>> tags,
+            {int kind = 1, String autor = 'comun'}) =>
+        Evento(
+          id: hexDe('resto-$i'),
+          pubkey: hexDe(autor),
+          createdAt: 1700000000 + i,
+          kind: kind,
+          tags: tags,
+          content: 'nota $i',
+          sig: hexDe('sig-resto-$i') + hexDe('sig2-resto-$i'),
+        );
+    // #t tema común (12) contra resto raro: kinds[7] solo 2,
+    // autor raro solo 1. El kind 7 más nuevo trae dos valores
+    // de la conductora: no se duplica ni se come el limit.
+    for (var i = 0; i < 10; i++) {
+      almacen.guardar(ev(i, [
+        ['t', 'tema']
+      ]));
+    }
+    almacen.guardar(ev(
+        10,
+        [
+          ['t', 'tema'],
+          ['t', 'otro'],
+        ],
+        kind: 7));
+    almacen.guardar(ev(
+        11,
+        [
+          ['t', 'tema']
+        ],
+        kind: 7));
+    almacen.guardar(ev(
+        12,
+        [
+          ['t', 'otro']
+        ],
+        autor: 'raro'));
+    final porKind = almacen.consultarIdsConMas([
+      Filtro({
+        'kinds': [7],
+        '#t': ['tema', 'otro'],
+        'limit': 1,
+      })
+    ]);
+    expect(porKind.ids, [hexDe('resto-11')]);
+    expect(porKind.hayMas, isTrue);
+    final porAutor = almacen.consultarIdsConMas([
+      Filtro({
+        'authors': [hexDe('raro')],
+        '#t': ['tema', 'otro'],
+        'limit': 10,
+      })
+    ]);
+    expect(porAutor.ids, [hexDe('resto-12')]);
+    expect(porAutor.hayMas, isFalse);
+    // Resto vacío y privado anónimo: cero, sin caminar el tag.
+    expect(
+        almacen
+            .consultarIdsConMas([
+              Filtro({
+                'kinds': [6],
+                '#t': ['tema'],
+                'limit': 10,
+              })
+            ])
+            .ids,
+        isEmpty);
+    almacen.guardar(ev(
+        13,
+        [
+          ['t', 'tema'],
+          ['p', hexDe('destino')],
+        ],
+        kind: 1059));
+    expect(
+        almacen
+            .consultarIdsConMas([
+              Filtro({
+                'kinds': [1059],
+                '#t': ['tema'],
+                'limit': 10,
+              })
+            ])
+            .ids,
+        isEmpty);
+    // Denso de control: kinds[1] + #t sigue devolviendo lo mismo.
+    final denso = almacen.consultarIdsConMas([
+      Filtro({
+        'kinds': [1],
+        '#t': ['tema'],
+        'limit': 3,
+      })
+    ]);
+    expect(denso.ids,
+        [hexDe('resto-9'), hexDe('resto-8'), hexDe('resto-7')]);
+    expect(denso.hayMas, isTrue);
+    almacen.cerrar();
+  });
 }

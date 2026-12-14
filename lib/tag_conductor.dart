@@ -22,6 +22,7 @@
 library;
 
 import 'consulta_sql.dart';
+import 'filtro.dart';
 import 'sqlite_preparadas.dart';
 
 /// Tope del conteo de rareza por letra: alcanza para
@@ -118,4 +119,79 @@ const topeConteoTag = 8193;
     donde: cond.isEmpty ? '1' : cond.join(' AND '),
     paramsDonde: paramsDonde,
   );
+}
+
+/// Tope del conteo de rareza del resto del filtro (ver
+/// [restoMasRaroQueTag]): si una dimensión del resto matchea
+/// más que esto, manejar desde events juntaría y ordenaría
+/// demasiadas filas y conviene caminar el tag cortando en el
+/// LIMIT. Contar hasta el tope cuesta ~0,07 ms por kinds y
+/// ~0,5 ms por authors (el portón prueba el kind sobre la fila)
+/// en el caso denso, contra los ~3 ms del REQ denso entero.
+const topeConteoResto = 1024;
+
+/// ¿Conviene manejar la consulta desde `events` en vez de
+/// desde la letra conductora? Caminar el tag prueba el resto
+/// del filtro sobre cada evento del tag: con un #t de 30.000
+/// coincidencias y un resto vacío o raro (kinds[7] sin ese
+/// tag, un autor con 30 eventos ninguno con el tag) eran
+/// 39,5-77,7 ms por WebSocket devolviendo cero o 30 eventos,
+/// contra 2,9 ms del caso denso kinds[1] + #t
+/// (banco/bench_tag_resto.py). Desde events, por el índice de
+/// kind/pubkey/PK, el tag se prueba por PK sobre los pocos
+/// candidatos y se ordenan solo esos.
+///
+/// La rareza del resto se estima por dimensión, no por la
+/// intersección: conteo acotado de kinds y de authors exactos
+/// por su índice (ids ya se sabe cuántos son), y manda la
+/// dimensión más rara. Contar la intersección misma podría
+/// escanear una dimensión entera probando la otra cuando cada
+/// una es densa pero juntas son vacías; con la estimación por
+/// dimensión ese caso queda caminando el tag, como antes, y
+/// el conteo nunca pasa del tope. since/until no cuentan: el
+/// rango ya acota la caminata del tag por su índice. El
+/// portón de privados entra en el conteo (kinds[1059] anónimo
+/// matchea cero servibles aunque haya 30.000 wraps) y el de
+/// grupos no: es solo una estimación y probarlo por fila
+/// saldría más caro que lo que ahorra. Si el resto estimado
+/// no supera el tope y la letra conductora tiene más
+/// coincidencias que él (conteo acotado a estimado + 1),
+/// maneja events; si el tag es lo raro, sigue manejando él.
+bool restoMasRaroQueTag(
+    SentenciasPreparadas preparadas,
+    Filtro filtro,
+    (String, List<String>) conductora,
+    String porton,
+    List<Object?> paramsPorton) {
+  int? estimado;
+  void considerar(int conteo) {
+    if (estimado == null || conteo < estimado!) estimado = conteo;
+  }
+
+  int conteoAcotado(String condicion, List<Object?> params) =>
+      preparadas.selectPreparada(
+          'SELECT count(*) AS c FROM (SELECT 1 FROM events '
+          'WHERE $condicion AND $porton LIMIT ${topeConteoResto + 1})',
+          [...params, ...paramsPorton]).first['c'] as int;
+  if (filtro.ids != null) considerar(filtro.ids!.length);
+  if (filtro.kinds != null && filtro.kinds!.isNotEmpty) {
+    considerar(conteoAcotado(
+        'kind IN (${List.filled(filtro.kinds!.length, '?').join(', ')})',
+        filtro.kinds!));
+  }
+  final authors = filtro.authors;
+  if (authors != null &&
+      authors.isNotEmpty &&
+      authors.every((a) => a.length == 64)) {
+    considerar(conteoAcotado(
+        'pubkey IN (${List.filled(authors.length, '?').join(', ')})', authors));
+  }
+  if (estimado == null || estimado! > topeConteoResto) return false;
+  final delTag = preparadas.selectPreparada(
+      'SELECT count(*) AS c FROM (SELECT 1 FROM event_tags '
+      'WHERE name = ? AND value IN '
+      '(${List.filled(conductora.$2.length, '?').join(', ')}) '
+      'LIMIT ${estimado! + 1})',
+      [conductora.$1, ...conductora.$2]).first['c'] as int;
+  return delTag > estimado!;
 }

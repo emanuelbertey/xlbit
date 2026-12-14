@@ -225,6 +225,17 @@ class ConsultasSqlite {
           4;
       final porRamas =
           conductora != null && valoresTag.length * paramsPorRama <= 30000;
+      // Tag común pero resto del filtro raro/vacío (kinds[7]
+      // sin ese tag, autor con pocos eventos): caminar el tag
+      // probaba el resto sobre sus 30.000 filas (39,5-77,7 ms
+      // por WebSocket devolviendo cero, banco/
+      // bench_tag_resto.py). Si el resto estimado por conteo
+      // acotado es más raro que la conductora, maneja events
+      // por su índice y el tag se prueba por PK, ordenando
+      // solo los candidatos (topeConteoResto como mucho).
+      final porResto = porRamas &&
+          restoMasRaroQueTag(
+              _preparadas, filtro, conductora, porton, paramsPorton);
       // Sin tags ni search, varios kinds van por ramas igual
       // que los valores de tag (consulta_sql.dart, kindsRamas):
       // cada rama camina (kind, created_at DESC, id) y corta en
@@ -336,58 +347,88 @@ class ConsultasSqlite {
                   paramsG: paramsG,
                   limite: limite,
                 )) ??
-          (porRamasKinds
+          (porResto
               ? _preparadas.selectPreparada(
-                  'SELECT * FROM (${[
-                    for (final _ in consulta.kindsRamas)
-                      'SELECT * FROM (SELECT $columnas FROM events '
-                          'WHERE ${consulta.whereSinKinds} AND kind = ? '
-                          'AND $porton AND $portonG '
-                          'ORDER BY created_at DESC, id ASC LIMIT ?)',
-                  ].join(' UNION ALL ')}) '
+                  // CROSS JOIN: events primero, para que entre
+                  // por el índice del resto (kind/pubkey/PK) y
+                  // pruebe la conductora por su PK; las demás
+                  // letras igual que caminando el tag. Un
+                  // evento con dos valores de la conductora
+                  // viene dos veces: GROUP BY id lo deja una,
+                  // ordenando solo los candidatos del resto.
+                  'SELECT * FROM (SELECT $columnas FROM events '
+                  'CROSS JOIN event_tags '
+                  'ON event_tags.event_id = events.id '
+                  'AND event_tags.name = ? AND event_tags.value IN '
+                  '(${List.filled(valoresTag.length, '?').join(', ')})'
+                  '${otras!.joins} '
+                  'WHERE ${consulta.whereSinTags} AND ${otras.donde} '
+                  'AND $porton AND $portonG) '
                   'GROUP BY id ORDER BY created_at DESC, id ASC LIMIT ?',
                   [
-                    for (final kind in consulta.kindsRamas) ...[
-                      ...consulta.paramsSinKinds,
-                      kind,
-                      ...paramsPorton,
-                      ...paramsG,
-                      limite + 1,
-                    ],
+                    conductora.$1,
+                    ...valoresTag,
+                    ...otras.paramsJoins,
+                    ...consulta.paramsSinTags,
+                    ...otras.paramsDonde,
+                    ...paramsPorton,
+                    ...paramsG,
                     limite + 1,
                   ],
                 )
-              : porRamas && valoresTag.length > 1
+              : porRamasKinds
                   ? _preparadas.selectPreparada(
                       'SELECT * FROM (${[
-                        for (final _ in valoresTag)
-                          'SELECT * FROM (SELECT $columnas FROM $desde '
-                              'WHERE $donde AND $porton AND $portonG '
-                              'ORDER BY $orden LIMIT ?)',
+                        for (final _ in consulta.kindsRamas)
+                          'SELECT * FROM (SELECT $columnas FROM events '
+                              'WHERE ${consulta.whereSinKinds} AND kind = ? '
+                              'AND $porton AND $portonG '
+                              'ORDER BY created_at DESC, id ASC LIMIT ?)',
                       ].join(' UNION ALL ')}) '
                       'GROUP BY id ORDER BY created_at DESC, id ASC LIMIT ?',
                       [
-                        for (final valor in valoresTag) ...paramsRama(valor),
+                        for (final kind in consulta.kindsRamas) ...[
+                          ...consulta.paramsSinKinds,
+                          kind,
+                          ...paramsPorton,
+                          ...paramsG,
+                          limite + 1,
+                        ],
                         limite + 1,
                       ],
                     )
-                  : _preparadas.selectPreparada(
-                      'SELECT $columnas FROM $desde WHERE $donde AND $porton '
-                      'AND $portonG '
-                      '${matchFts == null ? '' : 'AND events_fts MATCH ? '}'
-                      'ORDER BY $orden LIMIT ?',
-                      porRamas
-                          ? paramsRama(valoresTag.single)
-                          : [
-                              ...consulta.params,
-                              ...paramsPorton,
-                              ...paramsG,
-                              if (matchFts != null) matchFts,
-                              if (matchFts == null)
-                                ...consulta.paramsRelevancia,
-                              limite + 1,
-                            ],
-                    ));
+                  : porRamas && valoresTag.length > 1
+                      ? _preparadas.selectPreparada(
+                          'SELECT * FROM (${[
+                            for (final _ in valoresTag)
+                              'SELECT * FROM (SELECT $columnas FROM $desde '
+                                  'WHERE $donde AND $porton AND $portonG '
+                                  'ORDER BY $orden LIMIT ?)',
+                          ].join(' UNION ALL ')}) '
+                          'GROUP BY id ORDER BY created_at DESC, id ASC LIMIT ?',
+                          [
+                            for (final valor in valoresTag)
+                              ...paramsRama(valor),
+                            limite + 1,
+                          ],
+                        )
+                      : _preparadas.selectPreparada(
+                          'SELECT $columnas FROM $desde WHERE $donde AND $porton '
+                          'AND $portonG '
+                          '${matchFts == null ? '' : 'AND events_fts MATCH ? '}'
+                          'ORDER BY $orden LIMIT ?',
+                          porRamas
+                              ? paramsRama(valoresTag.single)
+                              : [
+                                  ...consulta.params,
+                                  ...paramsPorton,
+                                  ...paramsG,
+                                  if (matchFts != null) matchFts,
+                                  if (matchFts == null)
+                                    ...consulta.paramsRelevancia,
+                                  limite + 1,
+                                ],
+                        ));
       for (final f in filas.take(limite)) {
         final e = desdeFila(f);
         if (vistos.add(idDe(e))) salida.add(e);
