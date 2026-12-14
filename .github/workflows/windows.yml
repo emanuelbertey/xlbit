@@ -25,11 +25,17 @@ jobs:
           dart analyze lib bin test
           dart test
       - name: Compilar ejecutable Windows
+        # dart build cli, no dart compile exe: el paquete
+        # sqlite3 usa build hooks y compile exe los rechaza.
+        # El bundle trae bin/ (exe) y lib/ (sqlite3.dll).
+        shell: pwsh
         run: |
-          mkdir build\windows
-          dart compile exe bin\relay_nostr.dart -o build\windows\ndart.exe
-          copy relay.ejemplo.toml build\windows\relay.ejemplo.toml
-          copy relay.ejemplo.toml build\windows\relay.toml
+          dart build cli -t bin/relay_nostr.dart -o build/windows
+          Move-Item build/windows/bundle/* build/windows/
+          Remove-Item build/windows/bundle
+          Rename-Item build/windows/bin/relay_nostr.exe ndart.exe
+          Copy-Item relay.ejemplo.toml build/windows/relay.ejemplo.toml
+          Copy-Item relay.ejemplo.toml build/windows/relay.toml
       - name: Descargar Caddy oficial (wss, Apache-2.0)
         # Binario oficial de caddyserver/caddy, verificado
         # contra el checksums.txt oficial de la release.
