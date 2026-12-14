@@ -300,6 +300,30 @@ void main() {
       expect(r.haveB, isEmpty);
     });
 
+    test('IdList con prefijo compartido, duplicados y orden', () {
+      // Mismos primeros 8 bytes: la cubeta por clave junta
+      // candidatos y la igualdad se confirma byte a byte.
+      Uint8List conPrefijo(int resto) =>
+          Uint8List.fromList([...List.filled(8, 1), ...List.filled(24, resto)]);
+      final a = conPrefijo(2), b = conPrefijo(3), c = conPrefijo(4);
+      Uint8List idList(List<Uint8List> ids) => Uint8List.fromList([
+            0x61, 0, 0, 2, ids.length, // bound infinito, IdList
+            for (final id in ids) ...id,
+          ]);
+      // Propio a duplicado con otro timestamp: have lo trae
+      // por registro si falta, y no rompe la igualdad de sets.
+      final neg = Negentropy([reg(100, a), reg(101, a), reg(102, b)]);
+      final r = neg.reconcile(idList([b, b, c, a]));
+      expect(r.have, isEmpty);
+      expect(r.need.map(bytesAHex), [bytesAHex(c)]);
+
+      final iguales = Negentropy([reg(100, a), reg(101, a), reg(102, b)])
+          .reconcile(idList([b, a]));
+      expect(iguales.have, isEmpty);
+      expect(iguales.need, isEmpty);
+      expect(iguales.respuesta, [0x61, 0, 0, 0]); // Skip
+    });
+
     test('disjuntos grandes', () {
       final setA = [for (var i = 0; i < 400; i++) reg(1000 + i, idSemilla(i))];
       final setB = [

@@ -33,6 +33,8 @@ import 'package:crypto/crypto.dart';
 import 'claves.dart';
 import 'evento.dart';
 import 'hex.dart';
+import 'cache_lru.dart';
+import 'config_relay.dart';
 import 'verificar.dart';
 
 final _hex64 = RegExp(r'^[0-9a-f]{64}$');
@@ -141,10 +143,7 @@ String? motivoDelegacionInvalida(Evento evento) {
   var verifica = _tokensVerificados[clave];
   if (verifica == null) {
     verifica = verificarFirma(delegante, resumen, token);
-    if (_tokensVerificados.length >= _maxTokensVerificados) {
-      _tokensVerificados.clear();
-    }
-    _tokensVerificados[clave] = verifica;
+    _tokensVerificados.guardar(clave, verifica);
   }
   if (!verifica) {
     return 'invalid: token de delegación no verifica '
@@ -153,8 +152,10 @@ String? motivoDelegacionInvalida(Evento evento) {
   return null;
 }
 
-/// Resultado de verificar el token por delegante+resumen+token,
-/// acotado como el cache de Evento.validar (al llenarse se
-/// vacía entero).
-final _tokensVerificados = <String, bool>{};
-const _maxTokensVerificados = 1024;
+/// Resultado de verificar el token por delegante+resumen+token.
+/// Presupuesto propio: cuarto de [cache] verificacion_mb en
+/// relay.toml, desalojo LRU por bytes (clave fija + overhead).
+final _tokensVerificados = CacheLruBytes<String, bool>(
+  presupuestoBytes: ConfigRelay.actual.bytesTokens,
+  estimarBytes: (clave, _) => clave.length + 64,
+);

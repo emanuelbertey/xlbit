@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'almacen_sqlite.dart';
+import 'cache_grupos.dart';
 import 'cola_salida.dart';
 import 'evento.dart';
 import 'gestion.dart';
@@ -15,6 +16,8 @@ import 'identidad.dart';
 import 'filtro.dart';
 import 'limites.dart';
 import 'pool_verificacion.dart';
+import 'cache_lru.dart';
+import 'config_relay.dart';
 
 /// Una suscripción viva: conexión, subId y sus filtros. Es la
 /// referencia que guarda el índice por kind de [Sesion].
@@ -23,25 +26,43 @@ typedef Suscripcion = ({WebSocket ws, String subId, List<Filtro> filtros});
 class Sesion {
   Sesion(this.almacen,
       {this.identidad,
-      this.admins = const {},
-      this.urlPublica,
-      this.dificultadMinimaPow = 0,
-      this.topeConexionesPorIp = maxConexionesPorIp,
-      this.topeConexiones = maxConexiones,
+      Set<String>? admins,
+      String? urlPublica,
+      int? dificultadMinimaPow,
+      int? topeConexionesPorIp,
+      int? topeConexiones,
       int? trabajadoresVerificacion,
       int colaVerificacion = maxColaVerificacion,
-      this.topeColaSalida = maxColaSalidaBytes,
+      ConfigRelay? config,
+      int? topeColaSalida,
       this.rafagaHttp = rafagaHttpPorIp,
       this.httpPorSegundo = httpPorIpPorSegundo,
       this.rafagaUpgrade = rafagaUpgradePorIp,
       this.upgradePorSegundo = upgradesPorIpPorSegundo,
       this.topeClaimsPendientes = maxClaimsPendientes,
       this.topeRegistrosNeg = maxRegistrosNegPorConexion})
-      : gestion = Gestion(almacen.db),
+      : config = config ?? ConfigRelay.actual,
+        admins = admins ?? (config ?? ConfigRelay.actual).admins,
+        urlPublica = urlPublica ?? (config ?? ConfigRelay.actual).urlPublica,
+        dificultadMinimaPow =
+            dificultadMinimaPow ?? (config ?? ConfigRelay.actual).powMinimo,
+        topeConexionesPorIp = topeConexionesPorIp ??
+            (config ?? ConfigRelay.actual).maxConexionesPorIp,
+        topeConexiones =
+            topeConexiones ?? (config ?? ConfigRelay.actual).maxConexiones,
+        topeColaSalida = topeColaSalida ??
+            (config ?? ConfigRelay.actual).colaSalidaBytes,
+        cacheGruposGlobal =
+            cacheGruposDe(almacen, config ?? ConfigRelay.actual),
+        gestion = Gestion(almacen.db),
         poolVerificacion = PoolVerificacion(
             trabajadores: trabajadoresVerificacion, colaMax: colaVerificacion);
   final AlmacenSqlite almacen;
   final Gestion gestion;
+
+  /// Configuración efectiva (relay.toml + entorno): identidad
+  /// NIP-11, MB por cache y límites (config_relay.dart).
+  final ConfigRelay config;
 
   /// Pool de isolates que verifica firmas Schnorr en paralelo;
   /// el hilo principal atiende WS, SQLite y difusión.
@@ -94,9 +115,15 @@ class Sesion {
   /// para testearlo sin sembrar 50.000 eventos.
   final int topeRegistrosNeg;
 
-  /// Cache de estado NIP-29 por id de grupo (EstadoGrupo? de
-  /// estado_grupo.dart; Object para no crear ciclo de imports).
-  final cacheGrupos = <String, Object?>{};
+  /// Cache GLOBAL de grupos NIP-29 (cache_grupos.dart):
+  /// compartido por todas las sesiones de este almacén con su
+  /// propio presupuesto MB, no por conexión.
+  final CacheGrupos cacheGruposGlobal;
+
+  /// Vista del cache global de estados (compatibilidad con
+  /// tests/banco que miden su tamaño).
+  CacheLruBytes<String, Object?> get cacheGrupos =>
+      cacheGruposGlobal.estados;
   final clientes = <WebSocket, Map<String, List<Filtro>>>{};
 
   /// Índice de suscripciones por kind para la difusión en vivo:
@@ -232,6 +259,9 @@ class Sesion {
     ips[ws] = ip;
     late final ColaSalida cola;
     cola = ColaSalida(topeColaSalida, alSaturar: () {
+      // Consumidor lento = desconexión por abuso: la IP enfría
+      // antes de poder reconectar (config reconexion_espera).
+      marcarAbusoIp(ip);
       Future.microtask(() async {
         olvidar(ws);
         await cola.bombaTerminada
@@ -299,8 +329,56 @@ class Sesion {
   /// Rate limit por conexión (ver limites.dart).
   final cubetas = <WebSocket, CubetaTokens>{};
 
-  bool permitirMensaje(WebSocket ws) =>
-      cubetas.putIfAbsent(ws, CubetaTokens.new).permitir();
+  bool permitirMensaje(WebSocket ws) => cubetas
+      .putIfAbsent(
+          ws,
+          () => CubetaTokens(
+              rafaga: config.rafagaMensajes,
+              porSegundo: config.mensajesPorSegundo))
+      .permitir();
+
+  /// Enfriamiento de reconexión por IP tras abuso
+  /// (config.reconexionEsperaSegundos; 0 = desactivado): IP ->
+  /// instante hasta el que el upgrade WS se rechaza 429. Solo
+  /// se marca por abuso (cola de salida llena, exceso de
+  /// conexiones, rate-limit sostenido), nunca por una
+  /// desconexión normal: el honesto reconecta al instante.
+  final _enfriamientoIp = <String, DateTime>{};
+  final _rechazosRate = <WebSocket, int>{};
+
+  void marcarAbusoIp(String ip) {
+    final espera = config.reconexionEsperaSegundos;
+    if (espera <= 0 || ip.isEmpty) return;
+    _enfriamientoIp[ip] = DateTime.now().add(Duration(seconds: espera));
+    // Poda: el mapa no crece con IPs viejas ya enfriadas.
+    if (_enfriamientoIp.length > 4096) {
+      final ahora = DateTime.now();
+      _enfriamientoIp.removeWhere((_, fin) => fin.isBefore(ahora));
+    }
+  }
+
+  /// Segundos que le faltan a [ip] para reconectar (0 = puede).
+  int esperaReconexionSegundos(String ip) {
+    final fin = _enfriamientoIp[ip];
+    if (fin == null) return 0;
+    final falta = fin.difference(DateTime.now()).inSeconds;
+    if (falta <= 0) {
+      _enfriamientoIp.remove(ip);
+      return 0;
+    }
+    return falta + 1;
+  }
+
+  /// Cuenta un rechazo por rate-limit; true si ya es sostenido
+  /// (200 rechazos en la conexión) y hay que cortar + enfriar.
+  bool registrarRechazoRate(WebSocket ws) {
+    final n = (_rechazosRate[ws] ?? 0) + 1;
+    _rechazosRate[ws] = n;
+    if (n < 200) return false;
+    final ip = ips[ws];
+    if (ip != null) marcarAbusoIp(ip);
+    return true;
+  }
 
   /// Tope del aviso rate-limited por conexión (ver limites.dart):
   /// rechazar en silencio, avisar como mucho 1 vez/s.
@@ -385,6 +463,7 @@ class Sesion {
     negentropias.remove(ws);
     invitaciones.remove(ws);
     cubetas.remove(ws);
+    _rechazosRate.remove(ws);
     avisosRate.remove(ws);
     colas.remove(ws)?.cerrar();
   }

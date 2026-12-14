@@ -154,6 +154,18 @@ int _compararBytes(List<int> a, List<int> b) {
   return a.length.compareTo(b.length);
 }
 
+/// Clave de cubeta de un id de 32 bytes: sus primeros 8 bytes
+/// como entero. Solo agrupa candidatos; la igualdad se confirma
+/// siempre con [_compararBytes], así una colisión de clave
+/// (ids que comparten prefijo) no cambia la semántica.
+int _claveId(Uint8List id) {
+  var clave = 0;
+  for (var i = 7; i >= 0; i--) {
+    clave = (clave << 8) | id[i];
+  }
+  return clave;
+}
+
 class _Lector {
   final Uint8List msg;
   int pos = 0;
@@ -411,24 +423,53 @@ class Negentropy {
         case _modoIdList:
           todoSkip = false;
           final suyos = payload as List<Uint8List>;
-          final setSuyos = suyos.map(bytesAHex).toSet();
-          final propios = _items.sublist(desde, hasta);
-          final setPropios = propios.map((r) => bytesAHex(r.id)).toSet();
-          for (final r in propios) {
-            if (!setSuyos.contains(bytesAHex(r.id))) {
-              have.add(Uint8List.fromList(r.id));
+          // Sin hex y en una pasada: el rango puede cubrir los
+          // 50.000 registros propios con un IdList de un solo id
+          // ajeno, y armar los sets hex de ambos lados (cada id
+          // propio convertido dos veces) costaba 61,9 ms de
+          // mediana por NEG-MSG repetido en el hilo principal
+          // (banco/bench_neg_idlist.dart; por WS,
+          // banco/bench_neg_idlist.py), repetible 20 veces/s.
+          // Los suyos únicos (orden de primera aparición, como
+          // el need de siempre) van a cubetas por [_claveId] y
+          // los propios se prueban contra esas cubetas: have es
+          // el propio que no está, need el suyo que ningún
+          // propio marcó, y los sets son iguales si y solo si
+          // este rango no aportó ni have ni need. El mismo
+          // banco baja a 6,2-7,2 ms de mediana (casi todo,
+          // copiar los 50.000 ids de have que devuelve la API).
+          final unicos = <Uint8List>[];
+          final porClave = <int, List<int>>{};
+          for (final id in suyos) {
+            final cubeta = porClave.putIfAbsent(_claveId(id), () => []);
+            if (!cubeta.any((j) => _compararBytes(unicos[j], id) == 0)) {
+              cubeta.add(unicos.length);
+              unicos.add(id);
             }
           }
-          final needVistos = <String>{};
-          for (final id in suyos) {
-            final hex = bytesAHex(id);
-            if (!setPropios.contains(hex) && needVistos.add(hex)) {
-              need.add(Uint8List.fromList(id));
+          final marcados = List<bool>.filled(unicos.length, false);
+          final haveAntes = have.length;
+          final needAntes = need.length;
+          for (var i = desde; i < hasta; i++) {
+            final id = _items[i].id;
+            var coincide = false;
+            final cubeta = porClave[_claveId(id)];
+            if (cubeta != null) {
+              for (final j in cubeta) {
+                if (_compararBytes(unicos[j], id) == 0) {
+                  marcados[j] = true;
+                  coincide = true;
+                  break;
+                }
+              }
             }
+            if (!coincide) have.add(Uint8List.fromList(id));
+          }
+          for (var j = 0; j < unicos.length; j++) {
+            if (!marcados[j]) need.add(Uint8List.fromList(unicos[j]));
           }
           final clave = '${desdeBound.clave}->${bound.clave}';
-          if (setPropios.length == setSuyos.length &&
-              setPropios.containsAll(setSuyos)) {
+          if (have.length == haveAntes && need.length == needAntes) {
             salida.add((bound, _modoSkip, Uint8List(0)));
           } else if (_idListEnviados.contains(clave)) {
             // Ya le mandamos nuestro IdList de este rango: él ya

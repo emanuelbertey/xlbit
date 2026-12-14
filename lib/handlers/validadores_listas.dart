@@ -1,6 +1,7 @@
 /// Cadena de validadores de forma, cuarta parte: listas,
 /// identidades, ecash, órdenes P2P, borradores, datos de
-/// app, torrents, comunidades, software, perfil y tags
+/// app, torrents, comunidades, software, comandos slash,
+/// perfil y tags
 /// genéricos (emoji, aviso, alt, delegation, proxy, voz).
 /// Primer motivo de rechazo o null.
 library;
@@ -8,12 +9,14 @@ library;
 import '../aviso_contenido.dart';
 import '../borrador.dart';
 import '../cashu.dart';
+import '../comando_slash.dart';
 import '../comunidad.dart';
 import '../contenido_externo.dart';
 import '../datos_app.dart';
 import '../delegacion.dart';
 import '../emoji.dart';
 import '../evento.dart';
+import '../geocaching.dart';
 import '../identidades_externas.dart';
 import '../identificador_dns.dart';
 import '../listas.dart';
@@ -34,6 +37,20 @@ String? motivoListasInvalido(Evento evento) {
   // privados cifrados; kind 10002 es NIP-65 y no se toca acá).
   final motivoLista = motivoListaInvalida(evento);
   if (motivoLista != null) return motivoLista;
+  // NIP-CD: definición slash 31992 (command/title/description,
+  // arg ordenados, alcances s) e instalados 10992 (a solo a
+  // definiciones 31992). Va después de NIP-51, que ya validó
+  // la forma de ítem de la lista. La invocación es texto
+  // plano en cualquier evento: no se valida ni se ejecuta.
+  final motivoSlash = motivoComandoSlashInvalido(evento);
+  if (motivoSlash != null) return motivoSlash;
+  // NIP-CC: geocaching 37516/7516/7517/37517 y log 1111
+  // sobre tesoro (d/name/g prefijos/D/T/S, verificada con
+  // 7517 embebido firmado y coherente, colección con a a
+  // tesoros). Va antes de NIP-24: el r del tesoro es relay
+  // ws(s), no URL web.
+  final motivoGeocaching = motivoGeocachingInvalido(evento);
+  if (motivoGeocaching != null) return motivoGeocaching;
   // NIP-39: identidades externas kind 10011 bien formadas
   // (tag i plataforma:identidad + prueba, forma por plataforma).
   final motivoIdentidades = motivoIdentidadesExternasInvalido(evento);

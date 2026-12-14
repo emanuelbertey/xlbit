@@ -66,7 +66,7 @@ void alNegOpen(Sesion s, WebSocket ws, List<dynamic> mensaje) {
     _err(s, ws, subId, 'error: NEG-OPEN inválido');
     return;
   }
-  final motivo = motivoFiltroInvalido(mensaje[2] as Map);
+  final motivo = motivoFiltroInvalido(mensaje[2] as Map, s.config.maxValoresFiltro);
   if (motivo != null) {
     _err(s, ws, subId, motivo);
     return;
@@ -96,9 +96,10 @@ void alNegOpen(Sesion s, WebSocket ws, List<dynamic> mensaje) {
     return;
   }
   final vivas = s.negentropias.putIfAbsent(ws, () => {});
-  if (!vivas.containsKey(subId) && vivas.length >= maxSuscripciones) {
+  if (!vivas.containsKey(subId) &&
+      vivas.length >= s.config.maxSuscripciones) {
     _err(s, ws, subId,
-        'blocked: $maxSuscripciones reconciliaciones máximo por conexión');
+        'blocked: ${s.config.maxSuscripciones} reconciliaciones máximo por conexión');
     return;
   }
   // Presupuesto de registros retenidos por conexión entre todas

@@ -7,14 +7,28 @@ import 'dart:convert';
 
 import 'package:sqlite3/sqlite3.dart';
 
+import 'cache_lru.dart';
 import 'consulta_sql.dart';
 import 'filtro.dart';
 import 'portones_sqlite.dart';
+import 'config_relay.dart';
 import 'sqlite_preparadas.dart';
 
 class ConteosSqlite {
-  ConteosSqlite(
-      this._db, this._preparadas, this._portones, this._purgarExpirados);
+  ConteosSqlite(this._db, this._preparadas, this._portones,
+      this._purgarExpirados,
+      [ConfigRelay? config])
+      : config = config ?? ConfigRelay.actual;
+
+  /// Config: [cache] conteos_mb es el presupuesto propio de
+  /// este cache, con desalojo LRU por bytes estimados.
+  final ConfigRelay config;
+
+  late final _conteosCache = CacheLruBytes<String, (int, int, int)>(
+    presupuestoBytes: config.bytesConteos,
+    // Clave (consulta traducida) + 3 enteros + overhead.
+    estimarBytes: (clave, _) => clave.length + 64,
+  );
 
   final Database _db;
   final SentenciasPreparadas _preparadas;
@@ -32,9 +46,8 @@ class ConteosSqlite {
   // misma base. Cualquier escritura invalida todo sin tener
   // que acordarse en cada camino que toca `events`; una
   // escritura que no afecta el conteo solo cuesta un miss.
-  // Acotada a 64 entradas con desalojo del más viejo, como las
-  // SELECT preparadas: variar filtros no la hace crecer.
-  final _conteosCache = <String, (int, int, int)>{};
+  // Acotada por su presupuesto MB (conteos_mb) con desalojo
+  // LRU por bytes: variar filtros no la hace crecer.
 
   /// NIP-45: cuántos eventos matchean los filtros, OR entre
   /// filtros sin duplicar (una sola SELECT con los WHERE de
@@ -83,19 +96,15 @@ class ConteosSqlite {
         .first
         .values
         .first as int;
-    final cacheado = _conteosCache.remove(clave);
+    final cacheado = _conteosCache[clave];
     if (cacheado != null && cacheado.$1 == cambios && cacheado.$2 == version) {
-      _conteosCache[clave] = cacheado; // reinsertar: queda reciente
       return cacheado.$3;
     }
     final conteo = _preparadas.selectPreparada(
         'SELECT COUNT(*) AS c FROM events WHERE ($where) '
         'AND $porton AND $portonG',
         [...params, ...paramsPorton, ...paramsG]).first['c'] as int;
-    if (_conteosCache.length >= 64) {
-      _conteosCache.remove(_conteosCache.keys.first);
-    }
-    _conteosCache[clave] = (cambios, version, conteo);
+    _conteosCache.guardar(clave, (cambios, version, conteo));
     return conteo;
   }
 

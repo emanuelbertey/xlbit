@@ -13,7 +13,6 @@ import 'dart:io';
 
 import '../autenticacion.dart';
 import '../evento.dart';
-import '../limites.dart';
 import '../pool_verificacion.dart';
 import '../sesion.dart';
 
@@ -22,11 +21,12 @@ import '../sesion.dart';
 bool _sinCupo(Sesion sesion, WebSocket ws, String pubkey) {
   final autenticados = sesion.autenticados[ws];
   return autenticados != null &&
-      autenticados.length >= maxAutenticadosPorConexion &&
+      autenticados.length >= sesion.config.maxAutenticadosPorConexion &&
       !autenticados.contains(pubkey);
 }
 
-const _motivoSinCupo = 'blocked: máximo $maxAutenticadosPorConexion pubkeys '
+String _motivoSinCupo(Sesion sesion) =>
+    'blocked: máximo ${sesion.config.maxAutenticadosPorConexion} pubkeys '
     'autenticadas por conexión';
 
 void alAuth(Sesion sesion, WebSocket ws, List<dynamic> mensaje) {
@@ -45,7 +45,7 @@ void alAuth(Sesion sesion, WebSocket ws, List<dynamic> mensaje) {
   // desafío se reusa y sin tope el conjunto crecía a 20/s para
   // siempre (ver limites.dart, banco/bench_auth_muchas.py).
   if (_sinCupo(sesion, ws, evento.pubkey)) {
-    sesion.enviar(ws, ['OK', evento.id, false, _motivoSinCupo]);
+    sesion.enviar(ws, ['OK', evento.id, false, _motivoSinCupo(sesion)]);
     return;
   }
   final firma =
@@ -82,7 +82,7 @@ void alAuth(Sesion sesion, WebSocket ws, List<dynamic> mensaje) {
     // y todos vieron cupo al entrar; el conjunto no pasa del
     // máximo aunque la ráfaga entera sea de claves nuevas.
     if (_sinCupo(sesion, ws, evento.pubkey)) {
-      sesion.enviar(ws, ['OK', evento.id, false, _motivoSinCupo]);
+      sesion.enviar(ws, ['OK', evento.id, false, _motivoSinCupo(sesion)]);
       return;
     }
     sesion.autenticados.putIfAbsent(ws, () => {}).add(evento.pubkey);

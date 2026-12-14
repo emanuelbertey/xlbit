@@ -4,21 +4,26 @@ library;
 import 'claves.dart';
 import 'curva.dart';
 import 'hex.dart';
+import 'cache_lru.dart';
+import 'config_relay.dart';
 
 /// Caché pubkey -> punto levantado: levantarX es un modPow caro y
-/// los autores se repiten entre eventos. Acotada: al llenarse se
-/// vacía entera, así una lluvia de pubkeys distintas no la infla
-/// sin límite (solo se guardan las que sí están en la curva).
-final _puntosPub = <String, Punto>{};
-const _maxPuntosPub = 1024;
+/// los autores se repiten entre eventos. Presupuesto propio por
+/// isolate: cuarto de [cache] verificacion_mb en relay.toml,
+/// desalojo LRU por bytes (clave + punto afín estimado), así una
+/// lluvia de pubkeys distintas no la infla sin límite (solo se
+/// guardan las que sí están en la curva).
+final _puntosPub = CacheLruBytes<String, Punto>(
+  presupuestoBytes: ConfigRelay.actual.bytesPuntos,
+  estimarBytes: (clave, _) => clave.length + 160,
+);
 
 Punto _puntoPub(String pubkeyHex, List<int> pub) {
   final guardado = _puntosPub[pubkeyHex];
   if (guardado != null) return guardado;
   final punto = levantarX(aEntero(pub));
   if (punto != null) {
-    if (_puntosPub.length >= _maxPuntosPub) _puntosPub.clear();
-    _puntosPub[pubkeyHex] = punto;
+    _puntosPub.guardar(pubkeyHex, punto);
   }
   return punto;
 }

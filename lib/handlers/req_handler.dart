@@ -39,12 +39,13 @@ Future<void> alReq(Sesion sesion, WebSocket ws, List<dynamic> mensaje) async {
     return;
   }
   final crudos = mensaje.sublist(2);
-  if (crudos.length > maxFiltros) {
-    rechazar(subId, 'error: $maxFiltros filtros máximo por REQ');
+  if (crudos.length > sesion.config.maxFiltros) {
+    rechazar(subId,
+        'error: ${sesion.config.maxFiltros} filtros máximo por REQ');
     return;
   }
   for (final f in crudos) {
-    final motivo = motivoFiltroInvalido(f as Map);
+    final motivo = motivoFiltroInvalido(f as Map, sesion.config.maxValoresFiltro);
     if (motivo != null) {
       rechazar(subId, motivo);
       return;
@@ -53,9 +54,9 @@ Future<void> alReq(Sesion sesion, WebSocket ws, List<dynamic> mensaje) async {
   final subs = sesion.clientes[ws];
   if (subs != null &&
       !subs.containsKey(subId) &&
-      subs.length >= maxSuscripciones) {
-    rechazar(
-        subId, 'error: $maxSuscripciones suscripciones máximo por conexión');
+      subs.length >= sesion.config.maxSuscripciones) {
+    rechazar(subId,
+        'error: ${sesion.config.maxSuscripciones} suscripciones máximo por conexión');
     return;
   }
   final filtros = [
@@ -148,7 +149,7 @@ Future<void> alReq(Sesion sesion, WebSocket ws, List<dynamic> mensaje) async {
   bool sigueViva() => identical(sesion.clientes[ws]?[subId], filtros);
   final tanda = sesion.topeColaSalida ~/ 8;
   var desde = 0;
-  var cantidad = (tanda ~/ maxMensaje).clamp(1, 32);
+  var cantidad = (tanda ~/ sesion.config.maxMensaje).clamp(1, 32);
   while (desde < ids.length) {
     final hasta = desde + cantidad > ids.length ? ids.length : desde + cantidad;
     final textos = sesion.almacen.textosPorIds(ids.sublist(desde, hasta));

@@ -22,23 +22,30 @@ import 'evento.dart';
 import 'filtro.dart';
 import 'guardado_sqlite.dart';
 import 'portones_sqlite.dart';
+import 'config_relay.dart';
 import 'sqlite_pragmas.dart';
 import 'sqlite_preparadas.dart';
 import 'ventana_busqueda.dart';
 
 class AlmacenSqlite {
-  AlmacenSqlite(this._db)
-      : _preparadas = SentenciasPreparadas(_db),
+  AlmacenSqlite(this._db, [ConfigRelay? config])
+      : config = config ?? ConfigRelay.actual,
+        _preparadas = SentenciasPreparadas(
+            _db, config ?? ConfigRelay.actual),
         _portones = PortonesSqlite(_db) {
     _borrados = BorradosSqlite(_db, _preparadas);
     _guardado = GuardadoSqlite(_db, _preparadas, _borrados);
     _consultas = ConsultasSqlite(_preparadas, _portones,
-        VentanaBusqueda(_preparadas), _borrados.purgarExpirados);
-    _conteos =
-        ConteosSqlite(_db, _preparadas, _portones, _borrados.purgarExpirados);
+        VentanaBusqueda(_preparadas), _borrados.purgarExpirados, config);
+    _conteos = ConteosSqlite(
+        _db, _preparadas, _portones, _borrados.purgarExpirados, config);
   }
 
   final Database _db;
+
+  /// Presupuesto de RAM (RELAY_RAM_MB) de este almacén: escala
+  /// caches de sentencias/conteos y el cache_size de SQLite.
+  final ConfigRelay config;
   final SentenciasPreparadas _preparadas;
   final PortonesSqlite _portones;
   late final BorradosSqlite _borrados;
@@ -62,11 +69,11 @@ class AlmacenSqlite {
   /// Acceso para Gestion (tablas NIP-43/62/86 en la misma base).
   Database get db => _db;
 
-  factory AlmacenSqlite.abrir(String ruta) {
+  factory AlmacenSqlite.abrir(String ruta, [ConfigRelay? config]) {
     final db = sqlite3.open(ruta);
-    aplicarPragmasVelocidad(db);
+    aplicarPragmasVelocidad(db, config);
     crearTablasEventos(db);
-    final almacen = AlmacenSqlite(db);
+    final almacen = AlmacenSqlite(db, config);
     final esquema = EsquemaSqlite(
         db, almacen._preparadas, almacen._borrados.purgarExpirados);
     // Orden por user_version: tags es la 1 y expiración la 2;

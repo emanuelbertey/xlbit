@@ -8,6 +8,7 @@ import 'dart:io';
 import 'almacen_sqlite.dart';
 import 'identidad.dart';
 import 'limites.dart';
+import 'config_relay.dart';
 import 'gestion_rpc.dart';
 import 'handlers/auth_handler.dart';
 import 'handlers/close_handler.dart';
@@ -20,14 +21,15 @@ import 'sesion.dart';
 class RelayNostr {
   RelayNostr(AlmacenSqlite almacen,
       {this.identidad,
-      Set<String> admins = const {},
+      Set<String>? admins,
       String? urlPublica,
-      int dificultadMinimaPow = 0,
-      int topeConexionesPorIp = maxConexionesPorIp,
-      int topeConexiones = maxConexiones,
+      int? dificultadMinimaPow,
+      int? topeConexionesPorIp,
+      int? topeConexiones,
       int? trabajadoresVerificacion,
       int colaVerificacion = maxColaVerificacion,
-      int topeColaSalida = maxColaSalidaBytes,
+      ConfigRelay? config,
+      int? topeColaSalida,
       int rafagaHttp = rafagaHttpPorIp,
       int httpPorSegundo = httpPorIpPorSegundo,
       int rafagaUpgrade = rafagaUpgradePorIp,
@@ -45,6 +47,7 @@ class RelayNostr {
             topeConexiones: topeConexiones,
             trabajadoresVerificacion: trabajadoresVerificacion,
             colaVerificacion: colaVerificacion,
+            config: config,
             topeColaSalida: topeColaSalida,
             rafagaHttp: rafagaHttp,
             httpPorSegundo: httpPorSegundo,
@@ -133,11 +136,11 @@ class RelayNostr {
         ..headers.set('Access-Control-Allow-Headers', 'Accept, Content-Type')
         ..headers.set('Access-Control-Allow-Methods', 'GET, OPTIONS')
         ..write(jsonEncode({
-          'name': sesion.gestion.info('name') ?? 'ndart',
-          'description': sesion.gestion.info('description') ??
-              'Relay Nostr en Dart + SQLite',
+          'name': sesion.gestion.info('name') ?? sesion.config.nombre,
+          'description':
+              sesion.gestion.info('description') ?? sesion.config.descripcion,
           // NIP-11: supported_nips es lista de números, las
-          // extensiones con letra (5A/7D/A0/A3/A4/B0/C0/C7/F4) no
+          // extensiones con letra (5A/7D/A0/A3/A4/B0/C0/C7/CC/CD/F4) no
           // entran; se declaran aparte, sin fingir un número. El
           // 44, el 19, el 21 y el 27
           // son librerías del proyecto (lib/nip44.dart,
@@ -235,14 +238,16 @@ class RelayNostr {
             'B0',
             'C0',
             'C7',
+            'CC',
+            'CD',
             'F4'
           ],
           'limitation': {
-            'max_message_length': maxMensaje,
-            'max_subscriptions': maxSuscripciones,
-            'max_filters': maxFiltros,
-            'max_limit': maxLimit,
-            'max_event_tags': maxTags,
+            'max_message_length': sesion.config.maxMensaje,
+            'max_subscriptions': sesion.config.maxSuscripciones,
+            'max_filters': sesion.config.maxFiltros,
+            'max_limit': sesion.config.maxLimit,
+            'max_event_tags': sesion.config.maxTags,
             // NIP-11/NIP-13: 0 = no se exige prueba de trabajo.
             'min_pow_difficulty': sesion.dificultadMinimaPow,
             // NIP-11: adelanto máximo de created_at en segundos
@@ -251,10 +256,17 @@ class RelayNostr {
           },
           if (identidad != null) 'pubkey': identidad!.publica,
           if (identidad != null) 'self': identidad!.publica,
-          if (sesion.gestion.info('icon') != null)
-            'icon': sesion.gestion.info('icon'),
-          'software': 'spacebit',
-          'version': '0.0.1',
+          // Icono/banner/contacto: NIP-86 en runtime pisa al
+          // TOML; sin ninguno de los dos, no se declara.
+          if ((sesion.gestion.info('icon') ?? sesion.config.iconoUrl) !=
+              null)
+            'icon': sesion.gestion.info('icon') ?? sesion.config.iconoUrl,
+          if (sesion.config.bannerUrl != null)
+            'banner': sesion.config.bannerUrl,
+          if (sesion.config.contacto != null)
+            'contact': sesion.config.contacto,
+          'software': sesion.config.software,
+          'version': sesion.config.version,
         }));
       await solicitud.response.close();
       return;
@@ -264,6 +276,17 @@ class RelayNostr {
     // Antes de reservar cupo: un rechazo por ritmo no ocupa
     // lugar ni paga el handshake.
     final ipConexion = ip ?? '';
+    // Enfriamiento tras abuso (config reconexion_espera_segundos):
+    // la IP desconectada por cola llena/exceso/rate sostenido
+    // espera; la que cerró normal nunca entra acá.
+    final espera = sesion.esperaReconexionSegundos(ipConexion);
+    if (espera > 0) {
+      solicitud.response.statusCode = 429;
+      solicitud.response.headers.set('Retry-After', '$espera');
+      solicitud.response.persistentConnection = false;
+      await solicitud.response.close();
+      return;
+    }
     if (!sesion.permitirUpgrade(ipConexion)) {
       solicitud.response.statusCode = 429;
       solicitud.response.headers.set('Retry-After', '1');
@@ -274,6 +297,8 @@ class RelayNostr {
     // Tope de conexiones por IP y total (ver limites.dart):
     // reservar antes del upgrade, 429 sin gastar el handshake.
     if (!sesion.reservarConexion(ipConexion)) {
+      // Exceso de conexiones = abuso: enfría la IP.
+      sesion.marcarAbusoIp(ipConexion);
       solicitud.response.statusCode = 429;
       await solicitud.response.close();
       return;
@@ -316,15 +341,20 @@ class RelayNostr {
       if (sesion.debeAvisarRateLimit(ws)) {
         sesion.enviarTexto(ws, textoAvisoRateLimit);
       }
+      // Rate-limit sostenido = abuso: cortar y enfriar la IP.
+      if (sesion.registrarRechazoRate(ws)) {
+        sesion.olvidar(ws);
+        ws.close(1008, 'rate-limit sostenido').ignore();
+      }
       return;
     }
     // Tope antes de parsear: un mensaje gigante no debe costar
     // JSON + hash + Schnorr + SQLite (ver limites.dart).
-    if (datos is! String || datos.length > maxMensaje) {
+    if (datos is! String || datos.length > sesion.config.maxMensaje) {
       sesion.enviar(ws, [
         'NOTICE',
         'error: mensaje demasiado grande o no es texto '
-            '(máximo $maxMensaje caracteres)'
+            '(máximo ${sesion.config.maxMensaje} caracteres)'
       ]);
       return;
     }

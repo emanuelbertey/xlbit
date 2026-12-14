@@ -48,12 +48,12 @@ void alEvento(Sesion sesion, WebSocket ws, List<dynamic> mensaje) {
     return;
   }
   // Tope de tags antes de verificar la firma (trabajo caro).
-  if (evento.tags.length > maxTags) {
+  if (evento.tags.length > sesion.config.maxTags) {
     sesion.enviar(ws, [
       'OK',
       evento.id,
       false,
-      'invalid: ${evento.tags.length} tags, máximo $maxTags'
+      'invalid: ${evento.tags.length} tags, máximo ${sesion.config.maxTags}'
     ]);
     return;
   }

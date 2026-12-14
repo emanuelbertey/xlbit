@@ -11,7 +11,6 @@ import 'dart:math';
 import 'acceso.dart';
 import 'autorizacion_http.dart';
 import 'cache_grupos.dart';
-import 'limites.dart';
 import 'pool_verificacion.dart';
 import 'sesion.dart';
 
@@ -111,14 +110,14 @@ Future<void> alRpc(Sesion sesion, HttpRequest req) async {
   // legítimo (método + params cortos) entra sobrado en el mismo
   // maxMensaje del WS. Con Content-Length declarado se rechaza
   // sin leer un byte; en chunked se corta al pasar el tope.
-  if (req.contentLength > maxMensaje) {
-    responder(413, null, 'error: cuerpo RPC supera $maxMensaje bytes');
+  if (req.contentLength > sesion.config.maxMensaje) {
+    responder(413, null, 'error: cuerpo RPC supera ${sesion.config.maxMensaje} bytes');
     return;
   }
   final cuerpo = <int>[];
   await for (final trozo in req) {
-    if (cuerpo.length + trozo.length > maxMensaje) {
-      responder(413, null, 'error: cuerpo RPC supera $maxMensaje bytes');
+    if (cuerpo.length + trozo.length > sesion.config.maxMensaje) {
+      responder(413, null, 'error: cuerpo RPC supera ${sesion.config.maxMensaje} bytes');
       return;
     }
     cuerpo.addAll(trozo);

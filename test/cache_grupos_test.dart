@@ -1,12 +1,15 @@
-/// Topes LRU de los caches de grupos (banco/bench_cache_grupos.dart):
+/// Topes LRU del cache GLOBAL de grupos (banco/bench_cache_grupos.dart):
 /// ids `h` falsos y conjuntos autenticados nuevos no pueden hacer
-/// crecer la memoria sin límite, y desalojar no rompe el estado
-/// real: el grupo privado se reconstruye de SQLite al volver.
+/// crecer la memoria sin límite —ni multiplicando sesiones, el
+/// tope es único por almacén y escala con RELAY_RAM_MB— y
+/// desalojar no rompe el estado real: el grupo privado se
+/// reconstruye de SQLite al volver.
 import 'dart:io';
 
 import 'package:relay_nostr/almacen_sqlite.dart';
 import 'package:relay_nostr/evento.dart';
 import 'package:relay_nostr/grupo_nip29.dart';
+import 'package:relay_nostr/config_relay.dart';
 import 'package:relay_nostr/sesion.dart';
 import 'package:test/test.dart';
 
@@ -20,8 +23,18 @@ void main() {
   test('cacheGrupos y gruposOcultos quedan acotados y coherentes', () async {
     final dir = await Directory.systemTemp.createTemp('cache_grupos');
     addTearDown(() => dir.delete(recursive: true));
-    final almacen = AlmacenSqlite.abrir('${dir.path}/relay.db');
-    final sesion = Sesion(almacen, trabajadoresVerificacion: 0);
+    // Presupuesto propio chico (grupos_mb=1): la inundación
+    // supera los bytes y el LRU desaloja los más viejos.
+    final config = ConfigRelay(cacheGruposMb: 1);
+    final almacen = AlmacenSqlite.abrir('${dir.path}/relay.db', config);
+    final sesion =
+        Sesion(almacen, trabajadoresVerificacion: 0, config: config);
+    // Segunda sesión sobre el mismo almacén: comparte el cache
+    // global, no tiene uno propio por conexión.
+    final otra =
+        Sesion(almacen, trabajadoresVerificacion: 0, config: config);
+    expect(identical(otra.cacheGruposGlobal, sesion.cacheGruposGlobal),
+        isTrue);
     final admin = hexDe('admin');
     almacen.guardar(Evento(
       id: hexDe('crear-grupo'),
@@ -41,13 +54,18 @@ void main() {
 
     // Inundación de ids falsos (tag h de cualquier EVENT) y de
     // conjuntos autenticados (cada REQ de un usuario nuevo).
-    for (var i = 0; i < maxCacheGrupos + 500; i++) {
-      expect(estadoGrupo(sesion, 'falso-$i'), isNull);
+    for (var i = 0; i < 20000; i++) {
+      // Alternando sesiones: el presupuesto global acota igual.
+      expect(estadoGrupo(i.isEven ? sesion : otra, 'falso-$i'), isNull);
     }
-    expect(sesion.cacheGrupos.length, lessThanOrEqualTo(maxCacheGrupos));
-    for (var i = 0; i < maxCacheOcultos + 50; i++) {
-      expect(gruposOcultos(sesion, {hexDe('usuario-$i')}).mensajes, {'club'});
+    expect(sesion.cacheGrupos.bytes,
+        lessThanOrEqualTo(config.bytesGrupos * 3 ~/ 4));
+    expect(sesion.cacheGrupos.length, lessThan(20000));
+    for (var i = 0; i < 5000; i++) {
+      expect(gruposOcultos(otra, {hexDe('usuario-$i')}).mensajes, {'club'});
     }
+    expect(sesion.cacheGruposGlobal.ocultos.bytes,
+        lessThanOrEqualTo(config.bytesGrupos ~/ 4));
 
     // Tras el desalojo, el grupo real se reconstruye igual y el
     // miembro sigue viendo lo que el anónimo no.

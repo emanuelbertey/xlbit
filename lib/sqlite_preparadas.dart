@@ -4,10 +4,19 @@ library;
 
 import 'package:sqlite3/sqlite3.dart';
 
+import 'cache_lru.dart';
+import 'config_relay.dart';
+
 class SentenciasPreparadas {
-  SentenciasPreparadas(this._db);
+  SentenciasPreparadas(this._db, [ConfigRelay? config])
+      : config = config ?? ConfigRelay.actual;
 
   final Database _db;
+
+  /// Config: [cache] preparadas_mb es el presupuesto propio de
+  /// estas caches (mitad SELECTs, mitad INSERT de tags), con
+  /// desalojo LRU por bytes estimados.
+  final ConfigRelay config;
 
   // Prepared statements del camino caliente (paquete sqlite3:
   // prepare una vez, execute con parámetros; persistent = reuso).
@@ -61,24 +70,26 @@ class SentenciasPreparadas {
   /// orden), pero `_db.select` re-parseaba el SQL en cada una
   /// (~9 µs medidos con banco/bench_purga.dart: la purga sola
   /// costaba 9,8 µs/op sin nada que purgar, ~15% de un REQ
-  /// limit=1). Acotada a 64 formas con desalojo del más viejo:
-  /// un cliente que varía la cantidad de valores del filtro
+  /// limit=1). Acotada por su mitad de preparadas_mb con
+  /// desalojo LRU por bytes (SQL + ~1 KiB de statement): un
+  /// cliente que varía la cantidad de valores del filtro
   /// genera formas nuevas, pero no puede hacer crecer la cache
   /// sin límite. Todo el acceso es sincrónico en un isolate,
   /// así que reusar/cerrar statements no se intercala con otra
   /// consulta en vuelo.
-  final _selectsPreparadas = <String, PreparedStatement>{};
+  late final _selectsPreparadas = CacheLruBytes<String, PreparedStatement>(
+    presupuestoBytes: config.bytesPreparadas ~/ 2,
+    estimarBytes: (sql, _) => sql.length + 1024,
+  );
 
   ResultSet selectPreparada(String sql, List<Object?> params) {
-    var stmt = _selectsPreparadas.remove(sql);
+    var stmt = _selectsPreparadas[sql];
     if (stmt == null) {
-      if (_selectsPreparadas.length >= 64) {
-        final vieja = _selectsPreparadas.keys.first;
-        _selectsPreparadas.remove(vieja)!.close();
-      }
       stmt = _db.prepare(sql, persistent: true);
+      for (final (_, desalojada) in _selectsPreparadas.guardar(sql, stmt)) {
+        desalojada.close();
+      }
     }
-    _selectsPreparadas[sql] = stmt; // reinsertar: queda como reciente
     return stmt.select(params);
   }
 
@@ -87,7 +98,11 @@ class SentenciasPreparadas {
   // parsear el multi-fila por evento costaba ~4-5 µs de los
   // ~257 µs de guardar uno nuevo. Cache acotada como la de
   // SELECTs: variar la cantidad no la hace crecer sin límite.
-  final _insertTagsPorCantidad = <int, PreparedStatement>{};
+  late final _insertTagsPorCantidad =
+      CacheLruBytes<int, PreparedStatement>(
+    presupuestoBytes: config.bytesPreparadas ~/ 2,
+    estimarBytes: (cantidad, _) => 512 + cantidad * 16,
+  );
 
   void indexarTags(String eventId, List<List<String>> tags) {
     final utiles = [
@@ -95,18 +110,17 @@ class SentenciasPreparadas {
         if (t.length >= 2 && t[0].length == 1) t,
     ];
     if (utiles.isEmpty) return;
-    var stmt = _insertTagsPorCantidad.remove(utiles.length);
+    var stmt = _insertTagsPorCantidad[utiles.length];
     if (stmt == null) {
-      if (_insertTagsPorCantidad.length >= 64) {
-        final vieja = _insertTagsPorCantidad.keys.first;
-        _insertTagsPorCantidad.remove(vieja)!.close();
-      }
       stmt = _db.prepare(
           'INSERT OR IGNORE INTO event_tags (event_id, name, value) VALUES '
           '${List.filled(utiles.length, '(?, ?, ?)').join(', ')}',
           persistent: true);
+      for (final (_, desalojada)
+          in _insertTagsPorCantidad.guardar(utiles.length, stmt)) {
+        desalojada.close();
+      }
     }
-    _insertTagsPorCantidad[utiles.length] = stmt;
     stmt.execute([
       for (final t in utiles) ...[eventId, t[0], t[1]]
     ]);

@@ -1,9 +1,8 @@
 /// Reconstrucción del estado de un grupo NIP-29 desde los
 /// eventos guardados (secuencia de moderación + metadata
-/// firmada por este relay), con cache LRU en la sesión.
+/// firmada por este relay), con cache LRU global del almacén.
 library;
 
-import 'cache_grupos.dart';
 import 'estado_grupo.dart';
 import 'sesion.dart';
 import 'tags_grupo.dart';
@@ -11,13 +10,12 @@ import 'tags_grupo.dart';
 /// Estado reconstruido del grupo [id], o null si no es un grupo
 /// gestionado en este relay.
 EstadoGrupo? estadoGrupo(Sesion sesion, String id) {
-  if (sesion.cacheGrupos.containsKey(id)) {
-    final estado = sesion.cacheGrupos.remove(id) as EstadoGrupo?;
-    sesion.cacheGrupos[id] = estado; // LRU: queda como reciente
-    return estado;
+  final estados = sesion.cacheGruposGlobal.estados;
+  if (estados.containsKey(id)) {
+    return estados[id] as EstadoGrupo?; // tocar = reciente (LRU)
   }
   final estado = reconstruirGrupo(sesion, id);
-  guardarLruGrupo(sesion.cacheGrupos, id, estado, maxCacheGrupos);
+  estados.guardar(id, estado);
   return estado;
 }
 

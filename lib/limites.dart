@@ -53,6 +53,44 @@ const maxSuscripciones = 20;
 /// pubkey ya autenticada no consume cupo.
 const maxAutenticadosPorConexion = 16;
 
+/// Tamaño máximo de un evento de autenticación (AUTH NIP-42
+/// kind 22242 y token NIP-98 kind 27235): caracteres entre
+/// `content` y todos los elementos de los tags, cantidad de
+/// tags y de elementos en total. El legítimo trae content
+/// vacío y 2-3 tags cortos (relay/challenge, u/method/payload),
+/// pero sin tope propio valía el maxMensaje entero: medido con
+/// banco/bench_auth_grande.py, 10 conexiones x 40 AUTH de
+/// 110 KB con challenge correcto autenticaron todos y un REQ
+/// honesto esperó 1.093 ms su EOSE (drenaje 1.907 ms), porque
+/// cada uno pagaba serializar + SHA-256 de 110 KB en el hilo
+/// principal (validarSinFirma) antes de mirar el challenge, y
+/// es repetible 20 veces/s por conexión x100 por IP. El tope
+/// se chequea antes de hashear y el escaneo corta apenas se
+/// pasa (un tag con 40.000 elementos vacíos tampoco se recorre
+/// entero); 8.192 caracteres sobra para una URL de relay larga
+/// y deja el hash en ~10 µs.
+const maxTamanoAuth = 8192;
+const maxTagsAuth = 32;
+const maxElementosTagsAuth = 128;
+
+/// true si un evento de autenticación supera [maxTamanoAuth] /
+/// [maxTagsAuth] / [maxElementosTagsAuth] (ver arriba).
+bool authDemasiadoGrande(String contenido, List<List<String>> tags) {
+  if (tags.length > maxTagsAuth || contenido.length > maxTamanoAuth) {
+    return true;
+  }
+  var tamano = contenido.length;
+  var elementos = 0;
+  for (final t in tags) {
+    for (final v in t) {
+      if (++elementos > maxElementosTagsAuth) return true;
+      tamano += v.length;
+      if (tamano > maxTamanoAuth) return true;
+    }
+  }
+  return false;
+}
+
 /// Conexiones WS vivas por IP y en total. El rate limit y el
 /// tope de suscripciones son por conexión: sin este tope se
 /// multiplican abriendo conexiones (medido con banco Python:
@@ -161,8 +199,9 @@ const maxColaVerificacion = 512;
 /// del corte (banco/bench_cola_utf8.py). 16 MiB sobra para una
 /// ráfaga de difusión (un evento máximo x20 subs = 2,5 MiB) y
 /// acota cada conexión lenta a ~16 MiB + el buffer interno del
-/// socket (~2,6 MB medidos). Configurable por
-/// RELAY_COLA_SALIDA_BYTES.
+/// socket (~2,6 MB medidos). Es el default de [cache]
+/// cola_salida_mb en relay.toml (config_relay.dart);
+/// RELAY_COLA_SALIDA_BYTES lo pisa explícito si se configura.
 const maxColaSalidaBytes = 16 * 1024 * 1024;
 
 /// Claims de invitación NIP-43 pendientes (sin usar) en total.
@@ -328,7 +367,8 @@ bool _esTagLetra(String clave) {
 /// null si el filtro crudo es aceptable; motivo si no. También
 /// valida tipos: un filtro mal tipado (`kinds: ["x"]`) reventaba
 /// en los getters de Filtro en vez de dar CLOSED.
-String? motivoFiltroInvalido(Map<dynamic, dynamic> raw) {
+String? motivoFiltroInvalido(Map<dynamic, dynamic> raw,
+    [int maxValores = maxValoresFiltro]) {
   // Sin RegExp por filtro: corre por cada REQ/COUNT en el hilo
   // principal y un filtro puede traer 1.000 valores hex64
   // (ver hex.dart, esHexMinuscula).
@@ -375,8 +415,8 @@ String? motivoFiltroInvalido(Map<dynamic, dynamic> raw) {
     }
     // Claves desconocidas se ignoran (NIP-01).
   }
-  if (valores > maxValoresFiltro) {
-    return 'error: filtro con $valores valores, máximo $maxValoresFiltro';
+  if (valores > maxValores) {
+    return 'error: filtro con $valores valores, máximo $maxValores';
   }
   return null;
 }

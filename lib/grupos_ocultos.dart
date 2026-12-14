@@ -2,24 +2,20 @@
 /// autenticados, cacheado por conjunto (cache_grupos.dart).
 library;
 
-import 'cache_grupos.dart';
 import 'reconstruccion_grupo.dart';
 import 'sesion.dart';
 
 /// Grupos cuyo contenido/metadata no debe servirse a quien está
 /// autenticado como [autenticados] (privado/oculto sin membresía).
-/// Cacheado por conjunto de autenticados (ver [cacheOcultosGrupos]):
-/// los sets devueltos se comparten entre pedidos y no hay que
-/// mutarlos.
+/// Cacheado por conjunto de autenticados en el cache global
+/// del almacén (cache_grupos.dart): los sets devueltos se
+/// comparten entre pedidos y no hay que mutarlos.
 ({Set<String> mensajes, Set<String> metadatos}) gruposOcultos(
     Sesion sesion, Set<String> autenticados) {
   final clave = (autenticados.toList()..sort()).join('\u0000');
-  final cache = cacheOcultosGrupos[sesion] ??= {};
-  final guardado = cache.remove(clave);
-  if (guardado != null) {
-    cache[clave] = guardado; // LRU: queda como reciente
-    return guardado;
-  }
+  final cache = sesion.cacheGruposGlobal.ocultos;
+  final guardado = cache[clave]; // tocar = reciente (LRU)
+  if (guardado != null) return guardado;
   final ids = <String>{
     for (final f in sesion.almacen.db
         .select('SELECT DISTINCT t.value AS v FROM event_tags t '
@@ -42,6 +38,6 @@ import 'sesion.dart';
     if (estado.oculto) metadatos.add(id);
   }
   final resultado = (mensajes: mensajes, metadatos: metadatos);
-  guardarLruGrupo(cache, clave, resultado, maxCacheOcultos);
+  cache.guardar(clave, resultado);
   return resultado;
 }

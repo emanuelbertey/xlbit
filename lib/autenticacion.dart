@@ -5,6 +5,7 @@
 library;
 
 import 'evento.dart';
+import 'limites.dart';
 
 class ResultadoAuth {
   ResultadoAuth.ok(this.pubkey) : error = null;
@@ -27,6 +28,13 @@ String? motivoAuthSinFirma(Evento e, String? desafio, {int? ahoraSegundos}) {
   }
   if (e.kind != 22242) {
     return 'invalid: AUTH debe ser kind 22242';
+  }
+  // Tope de tamaño antes de hashear (ver limites.dart,
+  // maxTamanoAuth): el AUTH legítimo es chico y uno de 110 KB
+  // cobraba el SHA-256 entero en el hilo principal.
+  if (authDemasiadoGrande(e.content, e.tags)) {
+    return 'invalid: AUTH demasiado grande '
+        '(máximo $maxTamanoAuth caracteres entre content y tags)';
   }
   final motivo = e.validarSinFirma();
   if (motivo != null) return motivo;

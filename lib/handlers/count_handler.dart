@@ -33,16 +33,16 @@ void alCount(Sesion sesion, WebSocket ws, List<dynamic> mensaje) {
     return;
   }
   final crudos = mensaje.sublist(2);
-  if (crudos.length > maxFiltros) {
+  if (crudos.length > sesion.config.maxFiltros) {
     sesion.enviar(ws, [
       'CLOSED',
       ecoAcotado(queryId),
-      'error: $maxFiltros filtros máximo por COUNT'
+      'error: ${sesion.config.maxFiltros} filtros máximo por COUNT'
     ]);
     return;
   }
   for (final f in crudos) {
-    final motivo = motivoFiltroInvalido(f as Map);
+    final motivo = motivoFiltroInvalido(f as Map, sesion.config.maxValoresFiltro);
     if (motivo != null) {
       sesion.enviar(ws, ['CLOSED', ecoAcotado(queryId), motivo]);
       return;

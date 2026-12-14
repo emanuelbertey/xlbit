@@ -28,7 +28,9 @@
 /// la fuente y ya lo valida destacado.dart, los kinds git
 /// de NIP-34, donde `r` es id de commit (git.dart), y kind
 /// 10067, donde NIP-82 define `r` como relay ws(s) del
-/// catálogo de apps (software.dart).
+/// catálogo de apps (software.dart) y kind 37516, donde
+/// NIP-CC define `r` como relay preferido ws(s) del tesoro
+/// (geocaching.dart).
 /// `i` (NIP-73) y `title` (51/52/53/99) no se tocan acá:
 /// son de esas NIP. El kind 3 deprecado de NIP-24 ya lo
 /// valida contactos.dart (NIP-02).
@@ -93,6 +95,7 @@ String? motivoPerfilInvalido(Evento evento) {
     }
     if (t[0] == 'r' &&
         evento.kind != 10067 &&
+        evento.kind != 37516 &&
         evento.kind != 30315 &&
         evento.kind != 9802 &&
         !esKindGit(evento.kind)) {

@@ -7,6 +7,8 @@ import 'package:crypto/crypto.dart';
 
 import 'claves.dart';
 import 'hex.dart';
+import 'cache_lru.dart';
+import 'config_relay.dart';
 import 'verificar.dart';
 
 class Evento {
@@ -210,8 +212,12 @@ class Evento {
   /// re-publicarlo rendía 692 duplicados/s contra ~4.340/s del
   /// duplicado kind 1 (banco/bench_embebido.py). Con el cache,
   /// repetir el mismo embebido paga solo el hash del id.
-  static final _firmasVerificadas = <String, bool>{};
-  static const _maxFirmasVerificadas = 1024;
+  // Presupuesto propio: mitad de [cache] verificacion_mb en
+  // relay.toml, desalojo LRU por bytes (clave id:sig + overhead).
+  static final _firmasVerificadas = CacheLruBytes<String, bool>(
+    presupuestoBytes: ConfigRelay.actual.bytesFirmas,
+    estimarBytes: (clave, _) => clave.length + 64,
+  );
 
   /// null si es válido; motivo si no. Firma verificada acá, en
   /// el isolate que llama (AUTH, RPC, repost embebido, tests).
@@ -222,10 +228,7 @@ class Evento {
     var verifica = _firmasVerificadas[clave];
     if (verifica == null) {
       verifica = verificarFirma(pubkey, hexABytes(id), sig);
-      if (_firmasVerificadas.length >= _maxFirmasVerificadas) {
-        _firmasVerificadas.clear();
-      }
-      _firmasVerificadas[clave] = verifica;
+      _firmasVerificadas.guardar(clave, verifica);
     }
     if (!verifica) {
       return 'invalid: firma Schnorr no verifica';

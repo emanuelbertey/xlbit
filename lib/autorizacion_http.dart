@@ -19,6 +19,7 @@ import 'package:crypto/crypto.dart';
 
 import 'evento.dart';
 import 'hex.dart';
+import 'limites.dart';
 import 'verificar.dart';
 
 /// Ventana de validez del token, en segundos (spec NIP-98).
@@ -54,6 +55,10 @@ Evento? eventoNip98SinFirma({
     return null;
   }
   if (e == null || e.kind != 27235 || e.content.isNotEmpty) return null;
+  // Mismo tope que el AUTH NIP-42 antes de hashear (ver
+  // limites.dart, maxTamanoAuth): el token legítimo trae 3 tags
+  // cortos y uno gigante cobraba el SHA-256 en el hilo principal.
+  if (authDemasiadoGrande(e.content, e.tags)) return null;
   if (e.validarSinFirma() != null) return null; // formato + id
   if ((ahora - e.createdAt).abs() > ventanaNip98Segundos) return null;
 
