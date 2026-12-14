@@ -41,7 +41,22 @@ class IdentidadRelay {
   }
 
   static void _permisos600(String ruta) {
-    if (Platform.isWindows) return;
+    if (Platform.isWindows) {
+      // Windows no tiene chmod POSIX: equivalente con icacls,
+      // sin herencia y con acceso solo para el usuario actual.
+      final usuario = Platform.environment['USERNAME'];
+      if (usuario == null || usuario.isEmpty) return;
+      final dominio = Platform.environment['USERDOMAIN'];
+      final quien =
+          (dominio == null || dominio.isEmpty) ? usuario : '$dominio\\$usuario';
+      final r = Process.runSync(
+          'icacls', [ruta, '/inheritance:r', '/grant:r', '$quien:(F)']);
+      if (r.exitCode != 0) {
+        throw StateError(
+            'no se pudo restringir el archivo de identidad con icacls');
+      }
+      return;
+    }
     final r = Process.runSync('chmod', ['600', ruta]);
     if (r.exitCode != 0) {
       throw StateError('no se pudo poner 600 en el archivo de identidad');

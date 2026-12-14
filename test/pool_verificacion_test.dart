@@ -205,11 +205,11 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('relay_rpc_pool');
     final almacen = AlmacenSqlite.abrir('${dir.path}/relay.db');
     final admin = ClavesNostr.generar();
-    // 1 trabajador y cola 1999: capacidad total 2000 trabajos.
+    // 1 trabajador y cola 63: capacidad total 64 trabajos.
     final relay = RelayNostr(almacen,
         admins: {admin.publica},
         trabajadoresVerificacion: 1,
-        colaVerificacion: 1999);
+        colaVerificacion: 63);
     await relay.escuchar(puerto: 0);
     addTearDown(() async {
       await relay.detener();
@@ -249,13 +249,19 @@ void main() {
     expect(await rpc(), 200);
 
     // Pedido ya escrito y sin cerrar: el relay espera el cuerpo
-    // completo. Recién ahí se llena la cola (2000 trabajos de
+    // completo. Recién ahí se llena la cola (64 trabajos de
     // una en el único verificador) y se cierra el pedido, así el
     // 429 no depende de cuánto tarde firmar/conectar.
+    // Ocupantes DISTINTOS firmados de antemano: repetir el
+    // mismo evento pega en la cache de firmas verificadas y
+    // la cola se drena al instante (en Windows el RPC llegaba
+    // con la cola ya vacia y daba 200 en vez de 429). Cada
+    // firma distinta cuesta Schnorr real en el unico
+    // trabajador, asi la cola sigue llena cuando entra el RPC.
+    final notas = [for (var i = 0; i < 64; i++) _nota(admin, 'ocupante-$i')];
     final reqSaturado = await prepararRpc();
-    final nota = _nota(admin, 'ocupante');
     final ocupantes = [
-      for (var i = 0; i < 2000; i++)
+      for (final nota in notas)
         relay.sesion.poolVerificacion.verificar(nota.pubkey, nota.id, nota.sig)!
     ];
     final respSaturada = await reqSaturado.close();

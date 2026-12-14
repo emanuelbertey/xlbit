@@ -1419,7 +1419,9 @@ dart run bin/relay_nostr.dart 7777 relay.db
 # RELAY_COLA_VERIFICACION=512     cola de verificación acotada (defecto 512)
 # RELAY_MAX_REGISTROS_NEG=50000   registros negentropy retenidos por conexión
 # ws://0.0.0.0:7777   (GET / devuelve info NIP-11)
-# Identidad propia: genera relay_identidad.key (600) si no existe;
+# Identidad propia: genera relay_identidad.key si no existe
+# (600 en POSIX; en Windows icacls sin herencia, solo el
+# usuario actual);
 # imprime y expone en NIP-11 solo la pública (hex + npub).
 ```
 

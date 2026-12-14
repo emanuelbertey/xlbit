@@ -20,9 +20,21 @@ void main() {
     print('pública generada: ${primera.publica}');
     print('npub: ${primera.npub}');
 
-    final modo = File(ruta).statSync().mode & 0x1ff;
-    print('permisos archivo identidad: ${modo.toRadixString(8)}');
-    expect(modo, 0x180, reason: '600 octal');
+    if (Platform.isWindows) {
+      // Sin chmod POSIX: la identidad restringe con icacls
+      // (sin herencia, solo usuario actual). Se verifica que
+      // no quede acceso para Everyone ni para Users.
+      final r = Process.runSync('icacls', [ruta]);
+      expect(r.exitCode, 0);
+      final acl = '${r.stdout}';
+      print('icacls identidad: $acl');
+      expect(acl.contains('Everyone'), isFalse);
+      expect(acl.contains(r'BUILTIN\Users'), isFalse);
+    } else {
+      final modo = File(ruta).statSync().mode & 0x1ff;
+      print('permisos archivo identidad: ${modo.toRadixString(8)}');
+      expect(modo, 0x180, reason: '600 octal');
+    }
 
     final segunda = IdentidadRelay.cargarOCrear(ruta);
     expect(segunda.publica, primera.publica, reason: 'misma al reabrir');

@@ -27,6 +27,11 @@ void main() {
     // supera los bytes y el LRU desaloja los más viejos.
     final config = ConfigRelay(cacheGruposMb: 1);
     final almacen = AlmacenSqlite.abrir('${dir.path}/relay.db', config);
+    // Cerrar antes de borrar: en Windows la SQLite abierta
+    // bloquea el delete del temporal (errno 32). Los
+    // addTearDown corren en orden inverso: este va despues
+    // del delete registrado arriba y por eso corre antes.
+    addTearDown(almacen.cerrar);
     final sesion =
         Sesion(almacen, trabajadoresVerificacion: 0, config: config);
     // Segunda sesión sobre el mismo almacén: comparte el cache

@@ -110,17 +110,56 @@ Future<void> alRpc(Sesion sesion, HttpRequest req) async {
   // legítimo (método + params cortos) entra sobrado en el mismo
   // maxMensaje del WS. Con Content-Length declarado se rechaza
   // sin leer un byte; en chunked se corta al pasar el tope.
+  // Responder 413 cerrando con el cliente todavia mandando el
+  // cuerpo resetea la conexion (en Windows el cliente no llega
+  // a leer el 413: HttpException connection closed). Se drena
+  // y descarta el resto con tope y timeout antes de responder:
+  // el cliente honesto que se paso un poco recibe su 413, y el
+  // que manda infinito se corta al llegar al tope de drenaje.
+  Future<void> rechazar413(Stream<List<int>> resto) async {
+    var drenado = 0;
+    final topeDrenaje = sesion.config.maxMensaje * 4;
+    try {
+      await for (final trozo in resto.timeout(const Duration(seconds: 5))) {
+        drenado += trozo.length;
+        if (drenado > topeDrenaje) break;
+      }
+    } catch (_) {
+      // Timeout o cliente que corto: se responde igual.
+    }
+    responder(413, null,
+        'error: cuerpo RPC supera ${sesion.config.maxMensaje} bytes');
+  }
+
   if (req.contentLength > sesion.config.maxMensaje) {
-    responder(413, null, 'error: cuerpo RPC supera ${sesion.config.maxMensaje} bytes');
+    await rechazar413(req);
     return;
   }
   final cuerpo = <int>[];
-  await for (final trozo in req) {
-    if (cuerpo.length + trozo.length > sesion.config.maxMensaje) {
-      responder(413, null, 'error: cuerpo RPC supera ${sesion.config.maxMensaje} bytes');
-      return;
+  var excedido = false;
+  var drenado = 0;
+  try {
+    await for (final trozo in req.timeout(const Duration(seconds: 5))) {
+      if (excedido) {
+        // Mismo drenaje acotado que rechazar413, sin volver a
+        // escuchar el stream (es de una sola suscripcion).
+        drenado += trozo.length;
+        if (drenado > sesion.config.maxMensaje * 4) break;
+        continue;
+      }
+      if (cuerpo.length + trozo.length > sesion.config.maxMensaje) {
+        excedido = true;
+        continue;
+      }
+      cuerpo.addAll(trozo);
     }
-    cuerpo.addAll(trozo);
+  } catch (_) {
+    if (!excedido) rethrow;
+  }
+  if (excedido) {
+    responder(413, null,
+        'error: cuerpo RPC supera ${sesion.config.maxMensaje} bytes');
+    return;
   }
 
   final autorizacion = await _autorizado(sesion, req, cuerpo);
