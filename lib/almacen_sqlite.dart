@@ -81,6 +81,7 @@ class AlmacenSqlite {
     // vieja que todavía no lo hizo.
     esquema.migrarTags();
     esquema.migrarExpiracion();
+    esquema.migrarTagsFecha();
     esquema.migrarBusqueda();
     return almacen;
   }

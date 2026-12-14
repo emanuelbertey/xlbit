@@ -149,4 +149,66 @@ void main() {
     expect(reabierto.consultar([Filtro({'#t': ['tema1']})]).length, 1);
     reabierto.cerrar();
   });
+
+  test('migración: event_tags sin created_at se completa y ordena', () async {
+    final dir = await Directory.systemTemp.createTemp('consulta_mig_tag');
+    addTearDown(() => dir.delete(recursive: true));
+    final ruta = '${dir.path}/vieja.db';
+    final db = sqlite3.open(ruta);
+    // Esquema anterior a event_tags.created_at, ya en
+    // user_version 2 (tags y expiración migrados).
+    db.execute('CREATE TABLE events (id TEXT PRIMARY KEY, pubkey TEXT, '
+        'created_at INTEGER, kind INTEGER, tags TEXT, content TEXT, '
+        'sig TEXT, expiration INTEGER)');
+    db.execute('CREATE TABLE event_tags (event_id TEXT NOT NULL, '
+        'name TEXT NOT NULL, value TEXT NOT NULL, '
+        'PRIMARY KEY (event_id, name, value))');
+    db.execute('CREATE INDEX idx_event_tags_name_value '
+        'ON event_tags(name, value, event_id)');
+    for (var i = 0; i < 5; i++) {
+      final e = sintetico(i);
+      db.execute('INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, NULL)', [
+        e.id,
+        e.pubkey,
+        e.createdAt,
+        e.kind,
+        jsonEncode([
+          ['t', 'tema']
+        ]),
+        e.content,
+        e.sig,
+      ]);
+      db.execute(
+          'INSERT INTO event_tags VALUES (?, ?, ?)', [e.id, 't', 'tema']);
+    }
+    db.execute('PRAGMA user_version = 2');
+    db.close();
+    final almacen = AlmacenSqlite.abrir(ruta);
+    // Orden por fecha descendente salido del índice de tags:
+    // sintetico(i) tiene created_at creciente con i.
+    final ids = [
+      for (final e in almacen.consultar([
+        Filtro({
+          '#t': ['tema'],
+          'limit': 3
+        })
+      ]))
+        e.id
+    ];
+    expect(ids, [sintetico(4).id, sintetico(3).id, sintetico(2).id]);
+    almacen.cerrar();
+    final check = sqlite3.open(ruta);
+    final fechas =
+        check.select('SELECT created_at FROM event_tags ORDER BY created_at');
+    expect([for (final f in fechas) f['created_at']],
+        [for (var i = 0; i < 5; i++) sintetico(i).createdAt]);
+    final indices =
+        check.select("SELECT name FROM sqlite_master WHERE type = 'index' "
+            "AND tbl_name = 'event_tags'");
+    expect([for (final f in indices) f['name']],
+        contains('idx_event_tags_name_value_created'));
+    expect([for (final f in indices) f['name']],
+        isNot(contains('idx_event_tags_name_value')));
+    check.close();
+  });
 }

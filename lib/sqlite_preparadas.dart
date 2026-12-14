@@ -104,7 +104,7 @@ class SentenciasPreparadas {
     estimarBytes: (cantidad, _) => 512 + cantidad * 16,
   );
 
-  void indexarTags(String eventId, List<List<String>> tags) {
+  void indexarTags(String eventId, int createdAt, List<List<String>> tags) {
     final utiles = [
       for (final t in tags)
         if (t.length >= 2 && t[0].length == 1) t,
@@ -113,8 +113,9 @@ class SentenciasPreparadas {
     var stmt = _insertTagsPorCantidad[utiles.length];
     if (stmt == null) {
       stmt = _db.prepare(
-          'INSERT OR IGNORE INTO event_tags (event_id, name, value) VALUES '
-          '${List.filled(utiles.length, '(?, ?, ?)').join(', ')}',
+          'INSERT OR IGNORE INTO event_tags '
+          '(event_id, name, value, created_at) VALUES '
+          '${List.filled(utiles.length, '(?, ?, ?, ?)').join(', ')}',
           persistent: true);
       for (final (_, desalojada)
           in _insertTagsPorCantidad.guardar(utiles.length, stmt)) {
@@ -122,7 +123,7 @@ class SentenciasPreparadas {
       }
     }
     stmt.execute([
-      for (final t in utiles) ...[eventId, t[0], t[1]]
+      for (final t in utiles) ...[eventId, t[0], t[1], createdAt]
     ]);
   }
 

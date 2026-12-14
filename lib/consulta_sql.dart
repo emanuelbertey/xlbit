@@ -14,7 +14,10 @@ class ConsultaSql {
       this.matchFts,
       this.terminos = const [],
       this.whereSinSearch = '1',
-      this.paramsSinSearch = const []});
+      this.paramsSinSearch = const [],
+      this.tagUnico,
+      this.whereSinTagUnico = '1',
+      this.paramsSinTagUnico = const []});
 
   /// Condición sin la palabra WHERE; `0` si nada puede coincidir.
   final String where;
@@ -58,6 +61,22 @@ class ConsultaSql {
   /// del LIKE). Un término de 1-2 caracteres no tiene
   /// trigramas: queda solo el LIKE, como antes.
   final String? matchFts;
+
+  /// Tag único con un solo valor (`#t: [tema]`), si el filtro
+  /// trae exactamente uno, y la condición sin él. La consulta
+  /// ordenada por fecha (consultas_sqlite.dart) maneja desde el
+  /// índice (name, value, created_at DESC, event_id) de
+  /// event_tags con un JOIN y ordena por esa fecha, cortando en
+  /// el LIMIT; la condición `id IN (SELECT ...)` del [where]
+  /// materializaba todos los ids del tag y ordenaba antes del
+  /// LIMIT — un #t con 30.000 coincidencias y limit=50 tardaba
+  /// 160-324 ms por WebSocket contra 0,8 ms de un tag raro
+  /// (banco/bench_tag_comun.py). Con varios valores o varias
+  /// letras no hay un solo rango ordenado que caminar y queda
+  /// el [where] de siempre, igual que en COUNT/registros.
+  final (String, String)? tagUnico;
+  final String whereSinTagUnico;
+  final List<Object?> paramsSinTagUnico;
 }
 
 /// Rango [prefijo, sucesor) equivalente a startsWith, usable por
@@ -124,14 +143,26 @@ ConsultaSql filtroASql(Filtro f) {
       params.addAll(f.kinds!);
     }
   }
+  // events.created_at calificado: la consulta manejada por el
+  // índice de tags hace JOIN con event_tags, que también tiene
+  // created_at, y el nombre pelado sería ambiguo.
   if (f.since != null) {
-    cond.add('created_at >= ?');
+    cond.add('events.created_at >= ?');
     params.add(f.since);
   }
   if (f.until != null) {
-    cond.add('created_at <= ?');
+    cond.add('events.created_at <= ?');
     params.add(f.until);
   }
+  // Foto antes de los tags: la condición sin el tag único, para
+  // la consulta que maneja desde event_tags (ver tagUnico). Los
+  // LIKE de search se agregan después a ambas.
+  final condSinTag = List<String>.of(cond);
+  final paramsSinTag = List<Object?>.of(params);
+  final tagUnico =
+      f.tagsFiltro.length == 1 && f.tagsFiltro.values.single.length == 1
+          ? (f.tagsFiltro.keys.single, f.tagsFiltro.values.single.single)
+          : null;
   for (final tag in f.tagsFiltro.entries) {
     if (tag.value.isEmpty) {
       cond.add('0');
@@ -164,6 +195,8 @@ ConsultaSql filtroASql(Filtro f) {
   for (final t in terminos) {
     cond.add("events.content LIKE ? ESCAPE '\\'");
     params.add(patronLike(t));
+    condSinTag.add("events.content LIKE ? ESCAPE '\\'");
+    paramsSinTag.add(patronLike(t));
   }
   final relevancia = terminos.isEmpty
       ? null
@@ -177,6 +210,9 @@ ConsultaSql filtroASql(Filtro f) {
       terminos: terminos,
       whereSinSearch: whereSinSearch,
       paramsSinSearch: paramsSinSearch,
+      tagUnico: tagUnico,
+      whereSinTagUnico: condSinTag.isEmpty ? '1' : condSinTag.join(' AND '),
+      paramsSinTagUnico: paramsSinTag,
       matchFts: indexables.isEmpty
           ? null
           : indexables

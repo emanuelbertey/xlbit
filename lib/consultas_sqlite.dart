@@ -180,14 +180,46 @@ class ConsultasSqlite {
       // bm25; con solo términos cortos queda la expresión de
       // apariciones sobre el escaneo, como antes.
       final matchFts = consulta.matchFts;
-      final desde = matchFts == null
-          ? 'events'
-          : 'events JOIN events_fts ON events_fts.rowid = events.rowid';
+      // Tag único sin search: maneja el índice (name, value,
+      // created_at DESC, event_id) de event_tags y el orden sale
+      // de ahí, cortando en el LIMIT (consulta_sql.dart). Las
+      // cotas since/until se repiten sobre event_tags.created_at
+      // para que el rango del índice las use: sin la de until,
+      // un until viejo caminaba todas las coincidencias nuevas
+      // probando el evento (43 ms de SQL con 30.000 #t contra
+      // 0,07 con la cota). El resto de condiciones (kinds,
+      // authors, portones) filtra sobre la fila probada; si otra
+      // condición es mucho más selectiva, el planificador puede
+      // manejar desde ella igual, porque es un JOIN común.
+      final tagUnico = consulta.terminos.isEmpty ? consulta.tagUnico : null;
+      final desde = matchFts != null
+          ? 'events JOIN events_fts ON events_fts.rowid = events.rowid'
+          : tagUnico != null
+              ? 'events JOIN event_tags '
+                  'ON event_tags.event_id = events.id'
+              : 'events';
       final orden = matchFts != null
           ? 'bm25(events_fts) ASC, events.created_at DESC, events.id ASC'
-          : consulta.relevancia == null
-              ? 'created_at DESC, id ASC'
-              : '(${consulta.relevancia}) DESC, created_at DESC, id ASC';
+          : tagUnico != null
+              ? 'event_tags.created_at DESC, event_tags.event_id ASC'
+              : consulta.relevancia == null
+                  ? 'created_at DESC, id ASC'
+                  : '(${consulta.relevancia}) DESC, created_at DESC, id ASC';
+      final donde = tagUnico == null
+          ? consulta.where
+          : '${consulta.whereSinTagUnico} AND event_tags.name = ? '
+              'AND event_tags.value = ?'
+              '${filtro.since == null ? '' : ' AND event_tags.created_at >= ?'}'
+              '${filtro.until == null ? '' : ' AND event_tags.created_at <= ?'}';
+      final paramsDonde = tagUnico == null
+          ? consulta.params
+          : [
+              ...consulta.paramsSinTagUnico,
+              tagUnico.$1,
+              tagUnico.$2,
+              if (filtro.since != null) filtro.since,
+              if (filtro.until != null) filtro.until,
+            ];
       // Con `search`, primero la ventana reciente acotada; la
       // exacta de abajo queda para término raro/viejo, donde
       // rankear todo es barato (ver _filasVentanaBusqueda).
@@ -203,12 +235,12 @@ class ConsultasSqlite {
                   limite: limite,
                 )) ??
           _preparadas.selectPreparada(
-            'SELECT $columnas FROM $desde WHERE ${consulta.where} AND $porton '
+            'SELECT $columnas FROM $desde WHERE $donde AND $porton '
             'AND $portonG '
             '${matchFts == null ? '' : 'AND events_fts MATCH ? '}'
             'ORDER BY $orden LIMIT ?',
             [
-              ...consulta.params,
+              ...paramsDonde,
               ...paramsPorton,
               ...paramsG,
               if (matchFts != null) matchFts,

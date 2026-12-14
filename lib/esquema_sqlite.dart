@@ -34,10 +34,9 @@ void crearTablasEventos(Database db) {
     event_id TEXT NOT NULL,
     name TEXT NOT NULL,
     value TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (event_id, name, value)
   );
-  CREATE INDEX IF NOT EXISTS idx_event_tags_name_value
-    ON event_tags(name, value, event_id);
   CREATE TABLE IF NOT EXISTS borrados_id (
     id TEXT NOT NULL,
     pubkey TEXT NOT NULL,
@@ -51,6 +50,29 @@ void crearTablasEventos(Database db) {
     PRIMARY KEY (kind, pubkey, d)
   );
 ''');
+  // event_tags.created_at denormalizado (fecha del evento): el
+  // índice (name, value, created_at DESC, event_id) deja caminar
+  // un tag ya ordenado por fecha y cortar en el LIMIT del REQ.
+  // Sin él, la condición `id IN (SELECT ...)` materializaba
+  // todos los ids del tag y ordenaba antes del LIMIT: un #t con
+  // 30.000 coincidencias y limit=50 tardaba 160-324 ms por
+  // WebSocket (banco/bench_tag_comun.py), y el EXISTS inverso
+  // escaneaba toda la tabla para un tag raro (57 ms de SQL con
+  // 60.000 eventos contra 0,04 entrando por el índice). El
+  // índice nuevo cubre también los usos viejos por (name, value)
+  // — COUNT, borrados, portones — así que el viejo se descarta.
+  // En una base vieja la tabla ya existe sin la columna: se
+  // agrega acá (antes de migrarTags, que indexa con fecha) y el
+  // backfill de las filas viejas es migrarTagsFecha.
+  final columnas = db.select('PRAGMA table_info(event_tags)');
+  if (!columnas.any((f) => f['name'] == 'created_at')) {
+    db.execute('ALTER TABLE event_tags '
+        'ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0');
+  }
+  db.execute('CREATE INDEX IF NOT EXISTS '
+      'idx_event_tags_name_value_created '
+      'ON event_tags(name, value, created_at DESC, event_id)');
+  db.execute('DROP INDEX IF EXISTS idx_event_tags_name_value');
 }
 
 class EsquemaSqlite {
@@ -157,11 +179,11 @@ class EsquemaSqlite {
     if (version >= 1) return;
     _db.execute('DROP INDEX IF EXISTS idx_events_pubkey');
     _db.execute('DROP INDEX IF EXISTS idx_events_kind');
-    final filas = _db.select('SELECT id, tags FROM events');
+    final filas = _db.select('SELECT id, created_at, tags FROM events');
     _preparadas.begin.execute();
     try {
       for (final f in filas) {
-        _preparadas.indexarTags(f['id'] as String, [
+        _preparadas.indexarTags(f['id'] as String, f['created_at'] as int, [
           for (final t in jsonDecode(f['tags'] as String) as List)
             [for (final v in t as List) v.toString()],
         ]);
@@ -172,5 +194,22 @@ class EsquemaSqlite {
       _preparadas.rollback.execute();
       rethrow;
     }
+  }
+
+  /// Backfill de `event_tags.created_at` en bases anteriores a
+  /// la columna (ver crearTablasEventos), una sola vez
+  /// (`user_version` 3, después del 2 de [migrarExpiracion]: si
+  /// corriera antes y subiera la versión, taparía ese backfill).
+  /// Solo filas en 0: las que ya traen fecha entraron por
+  /// `guardar`/`migrarTags` con la suya, y un evento con
+  /// created_at 0 queda en 0, que es su fecha. Si el proceso
+  /// muere a mitad, la versión no subió y se repite al abrir.
+  void migrarTagsFecha() {
+    final version = _db.select('PRAGMA user_version').first.values.first as int;
+    if (version >= 3) return;
+    _db.execute('UPDATE event_tags SET created_at = e.created_at '
+        'FROM events e WHERE e.id = event_tags.event_id '
+        'AND event_tags.created_at = 0');
+    _db.execute('PRAGMA user_version = 3');
   }
 }

@@ -74,7 +74,7 @@ class GuardadoSqlite {
         e.sig,
         expiracion.timestamp,
       ]);
-      _preparadas.indexarTags(e.id, e.tags);
+      _preparadas.indexarTags(e.id, e.createdAt, e.tags);
       _preparadas.commit.execute();
       return true;
     } catch (_) {

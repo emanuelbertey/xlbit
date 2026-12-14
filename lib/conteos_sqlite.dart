@@ -137,20 +137,51 @@ class ConteosSqlite {
     // común sobre 60.000 eventos eran ~51 ms de esta pista sola
     // (banco/bench_busqueda.py), contra ~0 sin eventos privados
     // entrando por el índice de kind.
+    // Un solo filtro con tag único: JOIN contra event_tags en
+    // vez del `id IN (SELECT ...)` del where, que materializa
+    // todos los ids del tag antes de probar el primer kind —
+    // un REQ #t con 30.000 coincidencias y sin kinds (la pista
+    // corre porque podría matchear un 1059) pagaba 160-324 ms
+    // en esta existencia sola, con la consulta de eventos ya
+    // resuelta por el índice de tags (banco/bench_tag_comun.py).
+    // Con el JOIN el planificador maneja desde el kind privado
+    // o desde el tag, lo que sea más chico, y corta en LIMIT 1.
+    final unica = consultas.length == 1 ? consultas.single : null;
+    final tagUnico = unica?.tagUnico;
+    final desde = tagUnico == null
+        ? 'events'
+        : 'events JOIN event_tags ON event_tags.event_id = events.id';
+    final donde = tagUnico == null
+        ? '($where)'
+        : '(${unica!.whereSinTagUnico} AND event_tags.name = ? '
+            'AND event_tags.value = ?)';
+    final paramsDonde = tagUnico == null
+        ? params
+        : [...unica!.paramsSinTagUnico, tagUnico.$1, tagUnico.$2];
     if (ocultarGrupos.isEmpty && ocultarMetadatosGrupos.isEmpty) {
+      // CROSS JOIN: events primero, para que entre por el índice
+      // de kind privado y pruebe el tag por PK. Sin fijar el
+      // orden, el planificador caminaba las 30.000 coincidencias
+      // del tag probando el kind de cada evento, aunque no
+      // hubiera ni un evento privado (110 ms del REQ #t en el
+      // banco, contra 0,01 ms de SQL entrando por kind).
+      final desdeKind = tagUnico == null
+          ? desde
+          : 'events CROSS JOIN event_tags '
+              'ON event_tags.event_id = events.id';
       return _preparadas
           .selectPreparada(
-              'SELECT 1 FROM events WHERE kind IN '
+              'SELECT 1 FROM $desdeKind WHERE kind IN '
               '(4, 1059, 78, 30078, 31234, 1234, 10013) '
-              'AND ($where) LIMIT 1',
-              params)
+              'AND $donde LIMIT 1',
+              paramsDonde)
           .isNotEmpty;
     }
     return _preparadas.selectPreparada(
-        'SELECT 1 FROM events WHERE ($where) '
+        'SELECT 1 FROM $desde WHERE $donde '
         'AND (kind IN (4, 1059, 78, 30078, 31234, 1234, 10013) '
         'OR NOT ($portonG)) LIMIT 1',
-        [...params, ...paramsG]).isNotEmpty;
+        [...paramsDonde, ...paramsG]).isNotEmpty;
   }
 
   int get cantidad {
