@@ -71,3 +71,40 @@ reconexion_espera_segundos = 5
 auto_push = false
 relays = ["wss://relay.ejemplo.com"]
 intervalo_segundos = 3600
+
+[cli]
+# Asistente al arrancar: con config_cli = true, al iniciar
+# pregunta por consola la dirección DuckDNS, el token y si
+# activar publicar en otros relays (auto_push de abajo, con
+# sus semillas). Lo respondido se guarda en este archivo y
+# config_cli queda en false: no pregunta de nuevo. Ideal para
+# correr en una laptop con doble clic (Windows): la ventana
+# no se cierra sola al terminar o fallar, espera Enter
+# (desactivable con --sin-pausa o RELAY_SIN_PAUSA=1).
+config_cli = false
+
+[red]
+# Correr en casa sin tocar el router a mano:
+# - upnp = true pide al router abrir el puerto del relay
+#   (UPnP/NAT-PMP/NAT-PCP); al salir limpio lo cierra. Si el
+#   router no soporta, avisa y el relay anda igual.
+# - DuckDNS mantiene tu dirección apuntando a tu IP pública:
+#   se actualiza al arrancar y cada duckdns_intervalo_minutos.
+#   El token es SECRETO: queda en tu relay.toml local (fuera
+#   de git) y nunca se imprime en logs.
+# Con subdominio configurado y sin [servidor] url, la URL
+# pública queda ws://<subdominio>.duckdns.org:<puerto>. Sin
+# TLS es ws://: algunos clientes web exigen wss://. Y si tu
+# proveedor te tiene en CGNAT, puede no entrar nadie de
+# afuera pese a UPnP + DuckDNS.
+upnp = false
+duckdns_subdominio = ""
+duckdns_token = ""
+duckdns_intervalo_minutos = 30
+# wss_caddy = true: Caddy (va junto al exe en Windows) saca
+# el certificado Let's Encrypt solo y tu dirección pasa a
+# wss://<subdominio>.duckdns.org. En el router se abren 443
+# (wss) y 80 (certificado); el puerto del relay solo si Caddy
+# no anda (fallback ws://). Si Caddy no está o falla, el
+# relay sigue en ws:// y avisa claro.
+wss_caddy = false

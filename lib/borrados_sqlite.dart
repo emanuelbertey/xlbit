@@ -263,7 +263,10 @@ class BorradosSqlite {
             'INSERT INTO borrados_coord (kind, pubkey, d, hasta) VALUES '
             '${List.filled(lote.length, '(?, ?, ?, ?)').join(', ')} '
             'ON CONFLICT(kind, pubkey, d) DO UPDATE SET '
-            'hasta = MAX(hasta, excluded.hasta)',
+            'hasta = MAX(hasta, excluded.hasta) '
+            // Sin el WHERE, re-aplicar el mismo kind 5 duplicado
+            // re-escribía cada tumba aunque `hasta` no cambiara.
+            'WHERE excluded.hasta > borrados_coord.hasta',
             [
               for (final c in lote) ...[
                 c.kind,
@@ -273,17 +276,7 @@ class BorradosSqlite {
               ]
             ]);
       }
-      for (final c in borrado.coordenadas) {
-        if (!c.esReemplazable && !c.esDireccionable) continue;
-        final filas = candidatosCoordenada(c.pubkey, c.kind,
-            d: c.esDireccionable ? c.d : null, hasta: e.createdAt);
-        for (final f in filas) {
-          if (c.esDireccionable && dDesdeTags(f['tags'] as String) != c.d) {
-            continue;
-          }
-          aBorrar.add(f['id'] as String);
-        }
-      }
+      aBorrar.addAll(_idsPorCoordenadas(borrado.coordenadas, e.createdAt));
       borrarEventos(aBorrar.toList());
       _preparadas.commit.execute();
     } catch (_) {
@@ -291,6 +284,68 @@ class BorradosSqlite {
       rethrow;
     }
     return null;
+  }
+
+  /// Ids que caen por las coordenadas `a` de un kind 5, con
+  /// `created_at <= hasta`. Agrupado, no una consulta por
+  /// coordenada: 1.200 coordenadas distintas del mismo autor
+  /// pagaban 1.200 SELECT sin preparar en el hilo principal
+  /// (31,2 ms por kind 5 duplicado, banco/bench_borrado_coords.py,
+  /// igual que las repetidas que deduplica borrado.dart).
+  /// Reemplazables: una consulta por (kind, pubkey), el `d` no
+  /// identifica. Direccionables: una por (kind, pubkey) y lote
+  /// de 500 valores `d` por el índice de tags, confirmando el
+  /// primer `d` de cada candidato como en [candidatosCoordenada]
+  /// (un segundo `d` que coincide no identifica al evento); el
+  /// `d` vacío suma además los eventos sin tag `d`, una vez por
+  /// grupo. Coordenadas de kinds que no son reemplazables ni
+  /// direccionables no borran nada, como antes (la tumba igual
+  /// se deja: la pone el llamador para todas).
+  Set<String> _idsPorCoordenadas(List<Coordenada> coordenadas, int hasta) {
+    final ids = <String>{};
+    final reemplazables = <(int, String)>{};
+    final direccionables = <(int, String), Set<String>>{};
+    for (final c in coordenadas) {
+      if (c.esReemplazable) {
+        reemplazables.add((c.kind, c.pubkey));
+      } else if (c.esDireccionable) {
+        direccionables.putIfAbsent((c.kind, c.pubkey), () => {}).add(c.d);
+      }
+    }
+    for (final (kind, pubkey) in reemplazables) {
+      for (final f in candidatosCoordenada(pubkey, kind, hasta: hasta)) {
+        ids.add(f['id'] as String);
+      }
+    }
+    for (final entrada in direccionables.entries) {
+      final (kind, pubkey) = entrada.key;
+      final ds = entrada.value;
+      for (final lote in lotesSql(ds.toList())) {
+        final filas = _db.select(
+            'SELECT e.id, e.tags FROM events e '
+            'JOIN event_tags t ON t.event_id = e.id '
+            "AND t.name = 'd' AND t.value IN (${marcasSql(lote.length)}) "
+            'WHERE e.pubkey = ? AND e.kind = ? AND e.created_at <= ?',
+            [...lote, pubkey, kind, hasta]);
+        for (final f in filas) {
+          if (ds.contains(dDesdeTags(f['tags'] as String))) {
+            ids.add(f['id'] as String);
+          }
+        }
+      }
+      if (ds.contains('')) {
+        final filas = _db.select(
+            'SELECT e.id FROM events e '
+            'WHERE e.pubkey = ? AND e.kind = ? AND e.created_at <= ? '
+            'AND NOT EXISTS (SELECT 1 FROM event_tags t '
+            "WHERE t.event_id = e.id AND t.name = 'd')",
+            [pubkey, kind, hasta]);
+        for (final f in filas) {
+          ids.add(f['id'] as String);
+        }
+      }
+    }
+    return ids;
   }
 
   /// NIP-62: borra todo lo del autor hasta [hasta] y los gift

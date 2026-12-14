@@ -118,15 +118,22 @@ class PublicacionRelay {
     final eventos = eventosPropios();
     if (eventos.isEmpty || config.relaysPublicacion.isEmpty) return 0;
     _publicando = true;
-    var aceptados = 0;
     try {
-      for (final semilla in config.relaysPublicacion) {
-        aceptados += await _publicarEn(semilla, eventos);
-      }
+      // Todas las semillas a la vez: en serie, una semilla lenta
+      // demoraba a las demás su timeout entero (medido con
+      // banco/bench_publicacion.py: 4 semillas con OK a los 2 s,
+      // la última recibía sus EVENT 6,11 s después que la
+      // primera; en paralelo el desfase es el de conectar).
+      // La lista es del operador (relay.toml), no crece con
+      // clientes, así que no hace falta acotar el paralelismo.
+      final resultados = await Future.wait([
+        for (final semilla in config.relaysPublicacion)
+          _publicarEn(semilla, eventos),
+      ]);
+      return resultados.fold<int>(0, (suma, n) => suma + n);
     } finally {
       _publicando = false;
     }
-    return aceptados;
   }
 
   Future<int> _publicarEn(String semilla, List<Evento> eventos) async {
@@ -138,8 +145,13 @@ class PublicacionRelay {
       final pendientes = {for (final e in eventos) e.id};
       final completo = Completer<void>();
       final sub = ws.listen((mensaje) {
+        // Solo se espera el OK, que es chico: un frame gigante
+        // de la semilla no se decodifica (jsonDecode de un
+        // string de decenas de MB en el hilo principal) ni un
+        // frame binario revienta el cast.
+        if (mensaje is! String || mensaje.length > 65536) return;
         try {
-          final m = jsonDecode(mensaje as String);
+          final m = jsonDecode(mensaje);
           if (m is List && m.length >= 3 && m[0] == 'OK') {
             if (pendientes.remove(m[1]) && m[2] == true) aceptados++;
             if (pendientes.isEmpty && !completo.isCompleted) {

@@ -4,6 +4,7 @@
 library;
 
 import 'evento.dart';
+import 'hex.dart';
 
 class Coordenada {
   const Coordenada(this.kind, this.pubkey, this.d);
@@ -24,19 +25,35 @@ class Borrado {
   final List<String> ids;
   final List<Coordenada> coordenadas;
 
-  static final _hex64 = RegExp(r'^[0-9a-f]{64}$');
+  // Sin RegExp por tag (hex.dart, esHexMinuscula): el hasMatch
+  // hex64 costaba ~5 µs por tag y un kind 5 puede traer 1.200
+  // tags `a`/`e` en un mensaje — ~6 ms de hilo principal solo
+  // en validar hex, en cada re-publicación duplicada.
 
   /// Tags mal formados se ignoran, como en rust-nostr.
+  /// Coordenadas repetidas se deduplican (por kind/pubkey/`d`
+  /// normalizado, orden de primera aparición): aplicar el
+  /// borrado cobraba upsert de tumba + consulta de candidatos
+  /// por copia, y un kind 5 con 1.200 copias de la misma
+  /// coordenada tardaba 31,5 ms de hilo principal en cada
+  /// re-publicación duplicada —que saltea Schnorr pero
+  /// re-aplica el borrado— contra 0,44 ms con una sola
+  /// (banco/bench_borrado_coords.py). La semántica es de
+  /// conjunto: la tumba y los candidatos de una copia son los
+  /// de todas.
   factory Borrado.desdeEvento(Evento e) {
     final ids = <String>[];
     final coordenadas = <Coordenada>[];
+    final vistas = <(int, String, String)>{};
     for (final t in e.tags) {
       if (t.length < 2) continue;
-      if (t[0] == 'e' && _hex64.hasMatch(t[1]) && t[1] != e.id) {
+      if (t[0] == 'e' && esHexMinuscula(t[1], 64) && t[1] != e.id) {
         ids.add(t[1]);
       } else if (t[0] == 'a') {
         final c = _coordenada(t[1]);
-        if (c != null) coordenadas.add(c);
+        if (c != null && vistas.add((c.kind, c.pubkey, c.dNormalizado))) {
+          coordenadas.add(c);
+        }
       }
     }
     return Borrado(ids, coordenadas);
@@ -50,7 +67,7 @@ class Borrado {
     final kind = int.tryParse(valor.substring(0, i1));
     final pubkey = valor.substring(i1 + 1, i2);
     if (kind == null || kind < 0 || kind > 65535) return null;
-    if (!_hex64.hasMatch(pubkey)) return null;
+    if (!esHexMinuscula(pubkey, 64)) return null;
     // El d puede contener ':'; todo lo que sigue es suyo.
     return Coordenada(kind, pubkey, valor.substring(i2 + 1));
   }

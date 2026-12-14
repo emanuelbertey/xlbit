@@ -18,11 +18,12 @@ String hexDe(String s) => sha256.convert(utf8.encode(s)).toString();
 Evento ev(String nombre,
         {String autor = 'autor',
         int kind = 1,
+        int creado = 1700000000,
         List<List<String>> tags = const []}) =>
     Evento(
       id: hexDe('ev-$nombre'),
       pubkey: hexDe(autor),
-      createdAt: 1700000000,
+      createdAt: creado,
       kind: kind,
       tags: tags,
       content: nombre,
@@ -107,5 +108,65 @@ void main() {
     expect(almacen.estaBorrado(borrado), isTrue);
     expect(almacen.guardar(borrado), isFalse); // no resucita
     expect(almacen.estaBorrado(libre), isFalse); // otro wrap, sin tumba
+  });
+
+  test(
+      'kind 5 con coordenadas repetidas y distintas: caen las '
+      'pedidas y solo esas', () async {
+    // Coordenadas `a` deduplicadas y candidatos por lote
+    // (bench_borrado_coords.py): la semántica es la de a una.
+    final dir = await Directory.systemTemp.createTemp('borrado_coords');
+    addTearDown(() => dir.delete(recursive: true));
+    final almacen = AlmacenSqlite.abrir('${dir.path}/relay.db');
+    addTearDown(almacen.cerrar);
+    final autor = hexDe('autor');
+    String coord(int kind, String d) => '$kind:$autor:$d';
+
+    final articulo = ev('articulo', kind: 30023, tags: [
+      ['d', 'art-1'],
+    ]);
+    final otroArticulo = ev('otro-articulo', kind: 30023, tags: [
+      ['d', 'art-2'],
+    ]);
+    // Primer `d` manda: este se identifica por 'art-9', no por
+    // el segundo 'art-1'.
+    final dobleD = ev('doble-d', kind: 30023, tags: [
+      ['d', 'art-9'],
+      ['d', 'art-1'],
+    ]);
+    final sinD = ev('sin-d', kind: 30023);
+    final perfil = ev('perfil', kind: 0);
+    final futuro = ev('futuro', kind: 30023, creado: 1700000100, tags: [
+      ['d', 'art-3'],
+    ]);
+    for (final e in [articulo, otroArticulo, dobleD, sinD, perfil, futuro]) {
+      expect(almacen.guardar(e), isTrue, reason: e.content);
+    }
+
+    final kind5 = ev('borra-coords', kind: 5, tags: [
+      for (var i = 0; i < 600; i++) ['a', coord(30023, 'art-1')],
+      ['a', coord(30023, '')], // sinD (y ningún otro)
+      ['a', coord(30023, 'art-3')], // futuro: creado después, no cae
+      ['a', coord(0, 'lo-que-sea')], // reemplazable: el d no identifica
+      ['a', coord(1, 'art-2')], // kind común: no borra por coordenada
+    ]);
+    expect(almacen.aplicarBorrado(kind5), isNull);
+    // Re-aplicar el mismo kind 5 (duplicado) es idempotente.
+    expect(almacen.aplicarBorrado(kind5), isNull);
+
+    final quedan = {
+      for (final f in almacen.db.select('SELECT id FROM events'))
+        f['id'] as String,
+    };
+    expect(quedan, {otroArticulo.id, dobleD.id, futuro.id});
+    // Tumbas: lo borrado por coordenada no resucita con fecha
+    // vieja; el de fecha posterior a la tumba sí puede entrar
+    // (ya está guardado, así que guardar da duplicado, pero no
+    // está borrado).
+    expect(almacen.estaBorrado(articulo), isTrue);
+    expect(almacen.estaBorrado(sinD), isTrue);
+    expect(almacen.estaBorrado(perfil), isTrue);
+    expect(almacen.estaBorrado(futuro), isFalse);
+    expect(almacen.estaBorrado(otroArticulo), isFalse);
   });
 }

@@ -89,6 +89,19 @@ Relay Nostr mínimo pero real en Dart:
   cliente para cifrar antes de publicar, el relay no descifra DM
   ajenos; vectores oficiales en `test/nip44_test.dart` y
   `banco/nip44.py`)
+- **NIP-49** (clave privada cifrada con contraseña `ncryptsec`
+  en `lib/nip49.dart`: contraseña normalizada NFKC propia
+  —`lib/normalizacion_nfkc.dart` + tablas Unicode 15.0
+  generadas por `banco/generar_nfkc.py`, verificada contra
+  Python en todos los codepoints—, clave simétrica scrypt
+  propio `lib/scrypt.dart` (logN 16 por defecto, tope 20 =
+  1 GiB también al descifrar, un logN inflado no tumba el
+  proceso) y XChaCha20-Poly1305 propio
+  `lib/xchacha20_poly1305.dart` con el byte de seguridad como
+  AAD; es librería de cliente, el relay nunca ve clave ni
+  contraseña y el ncryptsec no se publica; vector oficial y
+  ejemplo NFKC de la spec en `test/nip49_test.dart` y
+  `banco/nip49.py`)
 - **NIP-19** (entidades bech32 completas en `lib/nip19.dart` +
   `lib/bech32.dart`: codificar/decodificar npub, nsec, note y
   nprofile/nevent/naddr/nrelay con TLV, TLV desconocido ignorado;
@@ -1344,6 +1357,45 @@ aviso al arrancar y defaults, nunca crash.
   la URL del relay (`[servidor] url`, obligatoria para
   publicar; sin URL o sin semillas no publica y avisa) en
   esas semillas.
+
+- `[cli]` / `[red]`: correr en una laptop en casa.
+  `config_cli = true` hace que al arrancar el asistente
+  pregunte por consola la dirección DuckDNS, el token y si
+  activar publicar en otros relays (`auto_push`, con sus
+  semillas); lo respondido se guarda en `relay.toml` y
+  `config_cli` queda en `false` (no pregunta de nuevo). El
+  token DuckDNS es secreto: queda en tu `relay.toml` local
+  (fuera de git) y nunca se imprime en logs. Con subdominio y
+  token, la IP de DuckDNS se actualiza al arrancar y cada
+  `duckdns_intervalo_minutos` (default 30). `upnp = true` pide
+  al router abrir el puerto del relay (UPnP/NAT-PMP/NAT-PCP,
+  paquete `port_forwarder`) y lo cierra al salir limpio; si el
+  router no soporta, avisa y el relay anda igual. Con
+  subdominio y sin `[servidor] url`, la URL pública queda
+  `ws://<subdominio>.duckdns.org:<puerto>`: sin TLS es `ws://`
+  y algunos clientes web exigen `wss://`. Con
+  `wss_caddy = true`, Caddy (empaquetado junto al exe en
+  Windows, Apache-2.0) saca el certificado Let's Encrypt solo
+  y la dirección pasa a `wss://<subdominio>.duckdns.org`; en
+  el router se abren 443 (wss) y 80 (certificado), y el
+  puerto del relay solo si Caddy no anda (fallback `ws://`,
+  con aviso claro). Y si tu proveedor te tiene en CGNAT,
+  puede no entrar nadie de afuera pese a UPnP + DuckDNS.
+
+## Windows (laptop, doble clic)
+
+El workflow `.github/workflows/windows.yml` compila
+`ndart.exe` en Windows (a mano con *Run workflow* o en cada
+push a `main`) y lo sube como artifact `ndart-windows` junto
+a `relay.ejemplo.toml`, un `relay.toml` listo para editar y
+`caddy.exe` oficial (verificado por checksum) para wss.
+Con doble clic la ventana **no se cierra sola**: al terminar
+o fallar muestra el estado/error y espera Enter
+(`--sin-pausa` o `RELAY_SIN_PAUSA=1` lo desactivan, para
+servicio/headless). Para la primera vez, poné
+`config_cli = true` en `[cli]` del `relay.toml`: pregunta
+dirección y token DuckDNS y si publicar en otros relays, y
+queda todo guardado.
 
 Prueba de fuerza del límite por IP (`banco/bench_max_ip.py`,
 `max_conexiones_por_ip = 10` en el TOML, 20 conexiones WS

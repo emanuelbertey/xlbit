@@ -1,38 +1,70 @@
 import 'dart:io';
 
+import 'package:relay_nostr/abrir_puerto.dart';
 import 'package:relay_nostr/almacen_sqlite.dart';
-import 'package:relay_nostr/identidad.dart';
+import 'package:relay_nostr/asistente_cli.dart';
+import 'package:relay_nostr/caddy.dart';
 import 'package:relay_nostr/config_relay.dart';
+import 'package:relay_nostr/duckdns.dart';
+import 'package:relay_nostr/identidad.dart';
+import 'package:relay_nostr/pausa_cli.dart';
 import 'package:relay_nostr/relay.dart';
 
-/// Uso: dart run bin/relay_nostr.dart [puerto] [ruta_sqlite] [ruta_identidad]
+/// Uso: relay_nostr [puerto] [ruta_sqlite] [ruta_identidad]
+///      [--sin-pausa]
+///
+/// Todo lo ajustable vive en relay.toml (RELAY_CONFIG o
+/// ./relay.toml; ejemplo en relay.ejemplo.toml). Con
+/// [cli] config_cli = true, al arrancar pregunta dirección y
+/// token DuckDNS y si publicar en otros relays, y lo guarda.
+/// En Windows con doble clic la ventana no se cierra sola:
+/// al terminar o fallar espera Enter (salvo --sin-pausa o
+/// RELAY_SIN_PAUSA=1, para servicio/headless).
 Future<void> main(List<String> args) async {
+  final posicionales = [
+    for (final a in args)
+      if (!a.startsWith('--')) a,
+  ];
+  try {
+    await _correr(posicionales);
+  } catch (e) {
+    stderr.writeln('error: $e');
+    exitCode = 1;
+  }
+  pausarAlFinal(args: args);
+}
+
+Future<void> _correr(List<String> args) async {
   final puerto = args.isNotEmpty ? int.parse(args[0]) : 7777;
   final ruta = args.length > 1 ? args[1] : 'relay.db';
   final rutaIdentidad = args.length > 2 ? args[2] : 'relay_identidad.key';
   final identidad = IdentidadRelay.cargarOCrear(rutaIdentidad);
-  // Todo lo ajustable vive en relay.toml (RELAY_CONFIG o
-  // ./relay.toml; ejemplo en relay.ejemplo.toml): identidad
-  // NIP-11, MB por cache, límites y espera de reconexión. El
-  // entorno pisa al archivo; inválido no rompe: aviso y defaults.
-  final (config, avisos) = ConfigRelay.cargar();
+  var (config, avisos) = ConfigRelay.cargar();
   for (final aviso in avisos) {
     stderr.writeln('aviso: $aviso');
   }
+  // Asistente config_cli: pregunta y guarda en relay.toml;
+  // solo con consola interactiva (sin terminal no pregunta).
+  if (config.configCli && stdin.hasTerminal && stdout.hasTerminal) {
+    final rutaToml =
+        Platform.environment['RELAY_CONFIG'] ?? 'relay.toml';
+    config = AsistenteCli(rutaToml: rutaToml).correr(config);
+  }
+  // URL pública: la de [servidor] url, o derivada de DuckDNS
+  // ws://<subdominio>.duckdns.org:<puerto> (sin TLS: algunos
+  // clientes web exigen wss://).
+  final urlPublica = config.urlPublica ?? config.urlDuckdns(puerto);
+  if (urlPublica != null) config = config.copiar(urlPublica: urlPublica);
   final almacen = AlmacenSqlite.abrir(ruta, config);
   final relay = RelayNostr(almacen,
       identidad: identidad,
       config: config,
-      // Isolates de verificación Schnorr: sin variable, un
-      // núcleo menos el hilo principal; 0 = desactivado y la
-      // firma se verifica sincrónica como antes.
+      urlPublica: urlPublica,
       trabajadoresVerificacion: int.tryParse(
           Platform.environment['RELAY_ISOLATES_VERIFICACION'] ?? ''),
       colaVerificacion:
           int.tryParse(Platform.environment['RELAY_COLA_VERIFICACION'] ?? '') ??
               512,
-      // La cola de salida sale de [cache] cola_salida_mb (o de
-      // RELAY_COLA_SALIDA_BYTES, que pisa al TOML en cargar()).
       rafagaUpgrade:
           int.tryParse(Platform.environment['RELAY_RAFAGA_UPGRADE'] ?? '') ??
               120,
@@ -57,6 +89,9 @@ Future<void> main(List<String> args) async {
       }));
   await relay.escuchar(puerto: puerto, host: '0.0.0.0');
   stdout.writeln('relay_nostr escuchando ws://0.0.0.0:$puerto  sqlite=$ruta');
+  if (urlPublica != null) {
+    stdout.writeln('dirección pública: $urlPublica');
+  }
   stdout.writeln('config: ${config.nombre} (${config.software} '
       '${config.version}), caches ${config.totalCacheMb} MB en total '
       '(verificación ${config.cacheVerificacionMb}, grupos '
@@ -74,7 +109,45 @@ Future<void> main(List<String> args) async {
       '${config.autoPush ? 'ENCENDIDA (auto_push=true) hacia '
           '${config.relaysPublicacion.join(', ')}' : 'apagada '
           '(auto_push=false)'}');
+  // DuckDNS: actualizar la IP ya y cada N minutos (30 default).
+  ActualizadorDuckdns? duckdns;
+  if (config.duckdnsSubdominio != null && config.duckdnsToken != null) {
+    duckdns = ActualizadorDuckdns(
+      subdominio: config.duckdnsSubdominio!,
+      token: config.duckdnsToken!,
+      intervalo: Duration(minutes: config.duckdnsIntervaloMinutos),
+      avisar: stdout.writeln,
+    )..iniciar();
+  }
+  // wss:// vía Caddy empaquetado: certificado automático +
+  // reverse_proxy al relay. Si Caddy no está o falla, el
+  // relay sigue en ws:// y avisa claro.
+  ProcesoCaddy? caddy;
+  var caddyAndando = false;
+  if (config.wssCaddy && config.duckdnsSubdominio != null) {
+    caddy = ProcesoCaddy(
+      subdominio: config.duckdnsSubdominio!,
+      puertoRelay: puerto,
+      avisar: stdout.writeln,
+    );
+    caddyAndando = await caddy.iniciar();
+  }
+  // UPnP/NAT-PMP/NAT-PCP: con Caddy andando se abren 443
+  // (wss) y 80 (certificado Let's Encrypt); sin Caddy, el
+  // puerto del relay para ws:// directo. Si falla, avisa y
+  // el relay sigue andando igual.
+  final puertoRouter = PuertoRouter(
+    AbridorPuertoRouter(avisar: stdout.writeln),
+    activado: config.upnp,
+    avisar: stdout.writeln,
+  );
+  await puertoRouter.iniciar(
+      puertosParaAbrir(caddyAndando: caddyAndando, puertoRelay: puerto));
+  stdout.writeln('Ctrl+C para detener.');
   await ProcessSignal.sigint.watch().first;
+  duckdns?.detener();
+  await puertoRouter.detener();
+  await caddy?.detener();
   await relay.detener();
   almacen.cerrar();
 }

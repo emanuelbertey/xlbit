@@ -1,0 +1,49 @@
+name: Compilar Windows
+
+# Ejecutable Windows de ndart para correr en la laptop:
+# doble clic, asistente config_cli si relay.toml lo pide, y
+# la ventana no se cierra sola al terminar o fallar.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Dependencias
+        run: dart pub get
+      - name: Analizar y probar
+        run: |
+          dart analyze
+          dart test
+      - name: Compilar ejecutable Windows
+        run: |
+          mkdir build\windows
+          dart compile exe bin\relay_nostr.dart -o build\windows\ndart.exe
+          copy relay.ejemplo.toml build\windows\relay.ejemplo.toml
+          copy relay.ejemplo.toml build\windows\relay.toml
+      - name: Descargar Caddy oficial (wss, Apache-2.0)
+        # Binario oficial de caddyserver/caddy, verificado
+        # contra el checksums.txt oficial de la release.
+        shell: pwsh
+        run: |
+          $version = "2.11.9"
+          $zip = "caddy_${version}_windows_amd64.zip"
+          Invoke-WebRequest "https://github.com/caddyserver/caddy/releases/download/v$version/$zip" -OutFile $zip
+          Invoke-WebRequest "https://github.com/caddyserver/caddy/releases/download/v$version/caddy_${version}_checksums.txt" -OutFile checksums.txt
+          $esperado = (Select-String -Path checksums.txt -Pattern $zip).Line.Split(" ")[0]
+          $real = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($real -ne $esperado) { throw "checksum de Caddy no coincide" }
+          Expand-Archive $zip -DestinationPath build\windows -Force
+          Remove-Item build\windows\LICENSE, build\windows\README.md -ErrorAction SilentlyContinue
+      - name: Subir artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ndart-windows
+          path: build/windows/

@@ -56,6 +56,12 @@ class ConfigRelay {
     this.autoPush = false,
     this.relaysPublicacion = const [],
     this.intervaloPublicacionSegundos = 3600,
+    this.configCli = false,
+    this.upnp = false,
+    this.duckdnsSubdominio,
+    this.duckdnsToken,
+    this.duckdnsIntervaloMinutos = 30,
+    this.wssCaddy = false,
   });
 
   // [servidor] — identidad declarada en NIP-11. El nombre es el
@@ -123,6 +129,33 @@ class ConfigRelay {
   final List<String> relaysPublicacion;
   final int intervaloPublicacionSegundos;
 
+  // [cli]/[red] — correr en una laptop en casa (Emanuel
+  // 2026-12-14): config_cli=true hace que al arrancar el
+  // asistente pregunte dirección y token DuckDNS y si publicar
+  // en otros relays, y lo guarde en relay.toml. upnp=true pide
+  // al router abrir el puerto (UPnP/NAT-PMP/NAT-PCP). Con
+  // subdominio+token, la IP de DuckDNS se actualiza cada
+  // duckdnsIntervaloMinutos. El token es secreto: jamás a logs.
+  final bool configCli;
+  final bool upnp;
+  final String? duckdnsSubdominio;
+  final String? duckdnsToken;
+  final int duckdnsIntervaloMinutos;
+
+  /// wss:// vía Caddy empaquetado (certificado Let's Encrypt
+  /// automático + reverse_proxy al relay). Sin Caddy andando,
+  /// la dirección queda ws:// y se avisa.
+  final bool wssCaddy;
+
+  /// URL pública derivada de DuckDNS si no hay [servidor] url:
+  /// ws://<subdominio>.duckdns.org:<puerto>. Sin TLS es ws://:
+  /// algunos clientes web exigen wss:// y no van a conectar.
+  String? urlDuckdns(int puerto) => duckdnsSubdominio == null
+      ? null
+      : wssCaddy
+          ? 'wss://$duckdnsSubdominio.duckdns.org'
+          : 'ws://$duckdnsSubdominio.duckdns.org:$puerto';
+
   static const _mb = 1024 * 1024;
   int get bytesFirmas => cacheVerificacionMb * _mb ~/ 2;
   int get bytesTokens => cacheVerificacionMb * _mb ~/ 4;
@@ -173,6 +206,12 @@ class ConfigRelay {
     bool? autoPush,
     List<String>? relaysPublicacion,
     int? intervaloPublicacionSegundos,
+    bool? configCli,
+    bool? upnp,
+    String? duckdnsSubdominio,
+    String? duckdnsToken,
+    int? duckdnsIntervaloMinutos,
+    bool? wssCaddy,
   }) =>
       ConfigRelay(
         nombre: nombre ?? this.nombre,
@@ -209,6 +248,13 @@ class ConfigRelay {
         relaysPublicacion: relaysPublicacion ?? this.relaysPublicacion,
         intervaloPublicacionSegundos: intervaloPublicacionSegundos ??
             this.intervaloPublicacionSegundos,
+        configCli: configCli ?? this.configCli,
+        upnp: upnp ?? this.upnp,
+        duckdnsSubdominio: duckdnsSubdominio ?? this.duckdnsSubdominio,
+        duckdnsToken: duckdnsToken ?? this.duckdnsToken,
+        duckdnsIntervaloMinutos:
+            duckdnsIntervaloMinutos ?? this.duckdnsIntervaloMinutos,
+        wssCaddy: wssCaddy ?? this.wssCaddy,
       );
 
   /// Config del proceso (archivo + entorno), cargada una vez.
@@ -291,6 +337,16 @@ class ConfigRelay {
       return v;
     }
 
+    String? textoOpcional(String seccion, String clave) {
+      final v = tabla[seccion]?[clave];
+      if (v == null || (v is String && v.isEmpty)) return null;
+      if (v is! String) {
+        avisos.add('[$seccion] $clave inválido (texto); lo ignoro');
+        return null;
+      }
+      return v;
+    }
+
     List<String> relaysSemilla() {
       final v = tabla['publicacion']?['relays'];
       if (v == null) return c.relaysPublicacion;
@@ -368,6 +424,15 @@ class ConfigRelay {
       intervaloPublicacionSegundos: entero('publicacion',
           'intervalo_segundos', c.intervaloPublicacionSegundos,
           min: 1),
+      configCli: booleano('cli', 'config_cli', c.configCli),
+      upnp: booleano('red', 'upnp', c.upnp),
+      duckdnsSubdominio: textoOpcional('red', 'duckdns_subdominio')
+          ?.replaceAll('.duckdns.org', ''),
+      duckdnsToken: textoOpcional('red', 'duckdns_token'),
+      duckdnsIntervaloMinutos: entero(
+          'red', 'duckdns_intervalo_minutos', c.duckdnsIntervaloMinutos,
+          min: 1),
+      wssCaddy: booleano('red', 'wss_caddy', c.wssCaddy),
     );
     const conocidas = {
       'servidor': {
@@ -386,6 +451,11 @@ class ConfigRelay {
         'reconexion_espera_segundos'
       },
       'publicacion': {'auto_push', 'relays', 'intervalo_segundos'},
+      'cli': {'config_cli'},
+      'red': {
+        'upnp', 'duckdns_subdominio', 'duckdns_token',
+        'duckdns_intervalo_minutos', 'wss_caddy'
+      },
     };
     tabla.forEach((seccion, claves) {
       for (final clave in claves.keys) {
@@ -462,6 +532,14 @@ class ConfigRelay {
       intervaloPublicacionSegundos:
           enteroEnv('RELAY_PUBLICACION_INTERVALO') ??
               c.intervaloPublicacionSegundos,
+      duckdnsSubdominio:
+          env['RELAY_DUCKDNS_SUBDOMINIO'] ?? c.duckdnsSubdominio,
+      duckdnsToken: env['RELAY_DUCKDNS_TOKEN'] ?? c.duckdnsToken,
+      upnp: switch (env['RELAY_UPNP']) {
+        'true' || '1' => true,
+        'false' || '0' => false,
+        _ => c.upnp,
+      },
     );
   }
 }

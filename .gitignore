@@ -9,3 +9,4 @@ relay_identidad.key
 __pycache__/
 *.pyc
 .tmp_dart/
+relay.toml
