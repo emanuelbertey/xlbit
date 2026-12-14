@@ -64,6 +64,9 @@ class ConfigRelay {
     this.duckdnsToken,
     this.duckdnsIntervaloMinutos = 30,
     this.wssCaddy = false,
+    this.wssPuerto = 443,
+    this.certificadoDns01 = true,
+    this.acmeEmail,
   });
 
   // [servidor] — identidad declarada en NIP-11. El nombre es el
@@ -149,13 +152,29 @@ class ConfigRelay {
   /// la dirección queda ws:// y se avisa.
   final bool wssCaddy;
 
+  /// Puerto wss de Caddy ([red] wss_puerto, default 443). Si
+  /// el 443 está mapeado a otra máquina en el router, al
+  /// arrancar se cae solo a 8443 (ver puerto_wss.dart) y la
+  /// dirección pública lleva :8443.
+  final int wssPuerto;
+
+  /// Certificado por DNS-01 con lego + token DuckDNS
+  /// (default true si hay subdominio+token): valida por TXT
+  /// sin abrir el 80. En false, Caddy usa su ACME HTTP-01.
+  final bool certificadoDns01;
+
+  /// Email de la cuenta ACME de lego; null = ndart@<host>.
+  final String? acmeEmail;
+
   /// URL pública derivada de DuckDNS si no hay [servidor] url:
-  /// ws://<subdominio>.duckdns.org:<puerto>. Sin TLS es ws://:
-  /// algunos clientes web exigen wss:// y no van a conectar.
+  /// wss://<subdominio>.duckdns.org[:puerto] con Caddy (el
+  /// puerto solo si no es 443), o ws://...:<puerto> sin TLS
+  /// (algunos clientes web exigen wss:// y no van a conectar).
   String? urlDuckdns(int puerto) => duckdnsSubdominio == null
       ? null
       : wssCaddy
           ? 'wss://$duckdnsSubdominio.duckdns.org'
+              '${wssPuerto == 443 ? '' : ':$wssPuerto'}'
           : 'ws://$duckdnsSubdominio.duckdns.org:$puerto';
 
   static const _mb = 1024 * 1024;
@@ -214,6 +233,9 @@ class ConfigRelay {
     String? duckdnsToken,
     int? duckdnsIntervaloMinutos,
     bool? wssCaddy,
+    int? wssPuerto,
+    bool? certificadoDns01,
+    String? acmeEmail,
   }) =>
       ConfigRelay(
         nombre: nombre ?? this.nombre,
@@ -257,6 +279,9 @@ class ConfigRelay {
         duckdnsIntervaloMinutos:
             duckdnsIntervaloMinutos ?? this.duckdnsIntervaloMinutos,
         wssCaddy: wssCaddy ?? this.wssCaddy,
+        wssPuerto: wssPuerto ?? this.wssPuerto,
+        certificadoDns01: certificadoDns01 ?? this.certificadoDns01,
+        acmeEmail: acmeEmail ?? this.acmeEmail,
       );
 
   /// Config del proceso (archivo + entorno), cargada una vez.
@@ -302,11 +327,13 @@ class ConfigRelay {
   static ConfigRelay _desdeTabla(
       Map<String, Map<String, Object?>> tabla, List<String> avisos) {
     var c = const ConfigRelay();
-    int entero(String seccion, String clave, int actual, {int min = 0}) {
+    int entero(String seccion, String clave, int actual,
+        {int min = 0, int? max}) {
       final v = tabla[seccion]?[clave];
       if (v == null) return actual;
-      if (v is! int || v < min) {
-        avisos.add('[$seccion] $clave=$v inválido (entero >= $min); '
+      if (v is! int || v < min || (max != null && v > max)) {
+        avisos.add('[$seccion] $clave=$v inválido (entero '
+            '${max == null ? '>= $min' : 'entre $min y $max'}); '
             'uso $actual');
         return actual;
       }
@@ -443,6 +470,11 @@ class ConfigRelay {
           'red', 'duckdns_intervalo_minutos', c.duckdnsIntervaloMinutos,
           min: 1),
       wssCaddy: booleano('red', 'wss_caddy', c.wssCaddy),
+      wssPuerto: entero('red', 'wss_puerto', c.wssPuerto,
+          min: 1, max: 65535),
+      certificadoDns01:
+          booleano('red', 'certificado_dns01', c.certificadoDns01),
+      acmeEmail: textoOpcional('red', 'acme_email'),
     );
     const conocidas = {
       'servidor': {
@@ -464,7 +496,8 @@ class ConfigRelay {
       'cli': {'config_cli'},
       'red': {
         'upnp', 'duckdns_subdominio', 'duckdns_token',
-        'duckdns_intervalo_minutos', 'wss_caddy'
+        'duckdns_intervalo_minutos', 'wss_caddy', 'wss_puerto',
+        'certificado_dns01', 'acme_email'
       },
     };
     tabla.forEach((seccion, claves) {

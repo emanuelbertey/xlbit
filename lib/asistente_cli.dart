@@ -50,6 +50,61 @@ class AsistenteCli {
     return r == 's' || r == 'si' || r == 'sí' || r == 'y' || r == 'yes';
   }
 
+  /// Una semilla válida es URL ws:// o wss:// con host.
+  static bool _esSemillaValida(String r) {
+    final uri = Uri.tryParse(r);
+    return uri != null &&
+        (uri.scheme == 'ws' || uri.scheme == 'wss') &&
+        uri.host.isNotEmpty &&
+        !r.contains(' ');
+  }
+
+  /// Pregunta los relays semilla validando cada uno: una
+  /// entrada que no es URL ws(s) (p. ej. responder "s" de
+  /// nuevo) no se guarda: avisa y vuelve a preguntar. Enter
+  /// deja el valor entre corchetes.
+  List<String> _preguntarSemillas(List<String> defecto) {
+    final sanas = [
+      for (final r in defecto)
+        if (_esSemillaValida(r)) r,
+    ];
+    while (true) {
+      final crudo = _leer('Relays semilla separados por coma '
+              '(wss://...)${sanas.isEmpty ? '' : ' [${sanas.join(',')}]'}: ')
+          ?.trim();
+      if (crudo == null || crudo.isEmpty) return sanas;
+      final pedidas = [
+        for (final r in crudo.split(','))
+          if (r.trim().isNotEmpty) r.trim(),
+      ];
+      final invalidas = [
+        for (final r in pedidas)
+          if (!_esSemillaValida(r)) r,
+      ];
+      if (invalidas.isEmpty && pedidas.isNotEmpty) {
+        return pedidas.toSet().toList();
+      }
+      _escribir('Eso no es una URL de relay válida: '
+          '${invalidas.join(', ')} (tiene que empezar con '
+          'ws:// o wss://, p. ej. wss://relay.ejemplo.com). '
+          'Probá de nuevo, o Enter para dejar el valor entre '
+          'corchetes.');
+    }
+  }
+
+  /// Acepta el subdominio solo o el dominio completo
+  /// (con o sin https:// y barra final) y guarda solo el
+  /// subdominio.
+  static String _normalizarSubdominio(String crudo) {
+    var s = crudo.trim().toLowerCase();
+    s = s.replaceFirst(RegExp(r'^https?://'), '');
+    s = s.split('/').first;
+    if (s.endsWith('.duckdns.org')) {
+      s = s.substring(0, s.length - '.duckdns.org'.length);
+    }
+    return s.trim();
+  }
+
   /// Corre el asistente sobre [config] y devuelve la config
   /// nueva, ya guardada en relay.toml con config_cli=false.
   ConfigRelay correr(ConfigRelay config) {
@@ -60,7 +115,7 @@ class AsistenteCli {
     var subdominio = _preguntar(
         'Dirección DuckDNS (subdominio, sin .duckdns.org)',
         defecto: config.duckdnsSubdominio);
-    subdominio = subdominio.replaceAll('.duckdns.org', '').trim();
+    subdominio = _normalizarSubdominio(subdominio);
     var token = config.duckdnsToken ?? '';
     if (subdominio.isNotEmpty) {
       _escribir('El token DuckDNS queda guardado en $rutaToml '
@@ -74,13 +129,7 @@ class AsistenteCli {
         defecto: config.autoPush);
     var semillas = config.relaysPublicacion;
     if (publicar) {
-      final crudo = _preguntar(
-          'Relays semilla separados por coma (wss://...)',
-          defecto: semillas.isEmpty ? null : semillas.join(','));
-      semillas = [
-        for (final r in crudo.split(','))
-          if (r.trim().isNotEmpty) r.trim(),
-      ];
+      semillas = _preguntarSemillas(semillas);
     }
     final nueva = config.copiar(
       configCli: false,
@@ -96,12 +145,15 @@ class AsistenteCli {
       // Caddyfile para wss://<subdominio>.duckdns.org con
       // certificado automático; va junto al relay.toml.
       final dir = File(rutaToml).parent.path;
-      File('$dir/Caddyfile').writeAsStringSync(
-          generarCaddyfile(nueva.duckdnsSubdominio!, 7777));
+      File('$dir/Caddyfile').writeAsStringSync(generarCaddyfile(
+          nueva.duckdnsSubdominio!, 7777,
+          puertoWss: nueva.wssPuerto));
       _escribir('Tu dirección va a ser '
-          'wss://${nueva.duckdnsSubdominio}.duckdns.org '
-          '(Caddy saca el certificado solo; si Caddy no está, '
-          'queda ws:// y te aviso al arrancar).');
+          'wss://${nueva.duckdnsSubdominio}.duckdns.org'
+          '${nueva.wssPuerto == 443 ? '' : ':${nueva.wssPuerto}'} '
+          '(Caddy saca el certificado solo; si el 443 está en '
+          'conflicto en tu router, al arrancar cae solo a '
+          ':8443 y te aviso).');
     }
     _escribir('Guardado en $rutaToml. Para volver a '
         'configurar, poné config_cli = true en [cli].');

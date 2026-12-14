@@ -9,13 +9,23 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:port_forwarder/port_forwarder.dart';
 
+import 'consulta_mapeo.dart';
+
+export 'consulta_mapeo.dart' show ConsultarMapeo, MapeoPuerto;
+
+/// Resultado de pedir un puerto al router. `conflicto` es el
+/// mapeo ya existente hacia otra máquina (718): es el caso
+/// que amerita caer a otro puerto (443 -> 8443).
+enum ResultadoAbrirPuerto { abierto, conflicto, fallo }
+
 /// Abre/cierra el puerto TCP del relay en el router.
 abstract interface class AbridorPuerto {
-  /// Intenta abrir [puerto]; true si quedó abierto.
-  Future<bool> abrir(int puerto);
+  /// Intenta abrir [puerto] en el router.
+  Future<ResultadoAbrirPuerto> abrir(int puerto);
 
   /// Cierra lo abierto por [abrir] (salida limpia).
   Future<void> cerrar();
@@ -26,22 +36,71 @@ abstract interface class AbridorPuerto {
 /// mapeo TCP. Todo con timeout: un router mudo no cuelga el
 /// arranque.
 class AbridorPuertoRouter implements AbridorPuerto {
-  AbridorPuertoRouter({this.avisar, this.timeout = const Duration(seconds: 10)});
+  AbridorPuertoRouter({
+    this.avisar,
+    this.timeout = const Duration(seconds: 10),
+    Future<Gateway?> Function()? descubrir,
+    ConsultarMapeo? consultarMapeo,
+    Future<Set<String>> Function()? direccionesPropias,
+  })  : _descubrir = descubrir ?? Gateway.discover,
+        _consultarMapeo = consultarMapeo ??
+            ((p) => consultarMapeoUpnp(p,
+                timeout: const Duration(seconds: 4))),
+        _direccionesPropias = direccionesPropias ?? _ipsLocales;
 
   final void Function(String mensaje)? avisar;
   final Duration timeout;
+  final Future<Gateway?> Function() _descubrir;
+  final ConsultarMapeo _consultarMapeo;
+  final Future<Set<String>> Function() _direccionesPropias;
   Gateway? _gateway;
   final _puertosAbiertos = <int>[];
 
+  static Future<Set<String>> _ipsLocales() async {
+    final ips = <String>{};
+    for (final interfaz in await NetworkInterface.list(
+        includeLoopback: false, type: InternetAddressType.IPv4)) {
+      for (final direccion in interfaz.addresses) {
+        ips.add(direccion.address);
+      }
+    }
+    return ips;
+  }
+
   @override
-  Future<bool> abrir(int puerto) async {
+  Future<ResultadoAbrirPuerto> abrir(int puerto) async {
     try {
-      final gateway = await Gateway.discover().timeout(timeout);
+      final gateway = _gateway ?? await _descubrir().timeout(timeout);
       if (gateway == null) {
         avisar?.call('UPnP: no encontré un router compatible '
             '(UPnP/NAT-PMP/NAT-PCP); el relay anda igual, pero '
             'desde afuera puede no entrar nadie');
-        return false;
+        return ResultadoAbrirPuerto.fallo;
+      }
+      _gateway = gateway;
+      // Antes de pedir el mapeo, ver si el puerto ya está
+      // mapeado: pedirlo igual da ConflictInMappingEntry
+      // (718) sin decir de quién es. Nunca se roba un mapeo
+      // ajeno.
+      final existente = await _consultarMapeo(puerto)
+          .timeout(timeout, onTimeout: () => null);
+      if (existente != null) {
+        final propias = await _direccionesPropias();
+        propias.add(gateway.internalAddress.address);
+        if (propias.contains(existente.ipInterna) &&
+            existente.puertoInterno == puerto) {
+          avisar?.call('UPnP: el puerto $puerto ya estaba abierto '
+              'en el router hacia esta máquina '
+              '(${existente.ipInterna}); lo dejo como está');
+          return ResultadoAbrirPuerto.abierto;
+        }
+        avisar?.call('UPnP: el puerto $puerto ya está mapeado en '
+            'el router hacia otra máquina '
+            '(${existente.ipInterna}:${existente.puertoInterno}); '
+            'no lo toco. Borrá ese mapeo en el router o cambiá '
+            'el puerto; el relay anda igual, pero desde afuera '
+            'puede no entrar nadie por ese puerto');
+        return ResultadoAbrirPuerto.conflicto;
       }
       final ok = await gateway
           .openPort(
@@ -53,17 +112,27 @@ class AbridorPuertoRouter implements AbridorPuerto {
       if (!ok) {
         avisar?.call('UPnP: el router rechazó abrir el puerto '
             '$puerto; el relay anda igual');
-        return false;
+        return ResultadoAbrirPuerto.fallo;
       }
-      _gateway = gateway;
       _puertosAbiertos.add(puerto);
       avisar?.call('UPnP: puerto $puerto abierto en el router '
           '(${gateway.type})');
-      return true;
+      return ResultadoAbrirPuerto.abierto;
     } catch (e) {
-      avisar?.call('UPnP: no pude abrir el puerto $puerto ($e); '
-          'el relay anda igual');
-      return false;
+      final texto = '$e';
+      if (texto.contains('718') ||
+          texto.contains('ConflictInMappingEntry')) {
+        avisar?.call('UPnP: el puerto $puerto ya está mapeado en '
+            'el router hacia otra máquina (conflicto 718) y no '
+            'pude ver a qué IP apunta; no lo toco. Borrá ese '
+            'mapeo en el router o cambiá el puerto; el relay '
+            'anda igual');
+        return ResultadoAbrirPuerto.conflicto;
+      } else {
+        avisar?.call('UPnP: no pude abrir el puerto $puerto ($e); '
+            'el relay anda igual');
+      }
+      return ResultadoAbrirPuerto.fallo;
     }
   }
 
@@ -102,7 +171,10 @@ class PuertoRouter {
     if (!activado) return;
     for (final puerto in puertos) {
       try {
-        if (await _abridor.abrir(puerto)) _abiertos.add(puerto);
+        if (await _abridor.abrir(puerto) ==
+            ResultadoAbrirPuerto.abierto) {
+          _abiertos.add(puerto);
+        }
       } catch (e) {
         avisar?.call('UPnP: error inesperado abriendo el puerto '
             '$puerto ($e); el relay anda igual');

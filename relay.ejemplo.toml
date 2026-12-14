@@ -101,10 +101,25 @@ upnp = false
 duckdns_subdominio = ""
 duckdns_token = ""
 duckdns_intervalo_minutos = 30
-# wss_caddy = true: Caddy (va junto al exe en Windows) saca
-# el certificado Let's Encrypt solo y tu dirección pasa a
-# wss://<subdominio>.duckdns.org. En el router se abren 443
-# (wss) y 80 (certificado); el puerto del relay solo si Caddy
-# no anda (fallback ws://). Si Caddy no está o falla, el
-# relay sigue en ws:// y avisa claro.
+# wss_caddy = true: Caddy (va junto al exe en Windows) hace
+# de puerta wss://<subdominio>.duckdns.org hacia el relay.
+# El certificado lo saca lego (también empaquetado) por
+# DNS-01: valida con un registro TXT vía tu token DuckDNS,
+# así que NO hace falta abrir el 80 (anda aunque 80/443
+# estén en conflicto en el router). Todo corre en tu
+# máquina: el token va solo por entorno al proceso lego y
+# la clave privada queda en la carpeta certificados/ junto
+# a este archivo. Renueva solo, chequeo diario. Si lego no
+# está o falla, Caddy cae a su ACME HTTP-01 (ese sí
+# necesita el 80 abierto) y avisa. El puerto del relay solo
+# se abre si Caddy no anda (fallback ws://).
 wss_caddy = false
+certificado_dns01 = true
+# Email de la cuenta ACME (opcional; vacío = ndart@tu host).
+acme_email = ""
+# Puerto wss (default 443, el estándar: la dirección va sin
+# puerto). Si en tu router el 443 ya está mapeado a otra
+# máquina, al arrancar cae solo a 8443 y la dirección queda
+# wss://<subdominio>.duckdns.org:8443. También podés fijar
+# acá el puerto que quieras.
+wss_puerto = 443

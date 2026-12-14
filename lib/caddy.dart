@@ -4,27 +4,55 @@
 /// Encrypt solo y hace reverse_proxy al relay local: la
 /// dirección pública pasa a wss://<subdominio>.duckdns.org.
 /// Si Caddy no está o falla, el relay sigue en ws:// y avisa
-/// claro. Puertos en el router: 443 (wss) y 80 (desafío
-/// Let's Encrypt); el puerto del relay solo si Caddy no anda
-/// (fallback ws:// directo).
+/// claro. Puertos en el router: el wss ([red] wss_puerto,
+/// default 443; si está en conflicto se cae a 8443, ver
+/// puerto_wss.dart) y 80 (desafío HTTP-01 de Let's Encrypt;
+/// el DNS-01 con DuckDNS pediría un plugin que el binario
+/// oficial no trae); el puerto del relay solo si Caddy no
+/// anda (fallback ws:// directo).
 library;
 
 import 'dart:async';
 import 'dart:io';
 
-/// Caddyfile para el subdominio DuckDNS: TLS automático de
-/// Caddy + reverse proxy WebSocket al relay local.
-String generarCaddyfile(String subdominio, int puertoRelay) =>
-    '$subdominio.duckdns.org {\n'
-    '\treverse_proxy localhost:$puertoRelay\n'
-    '}\n';
+/// Caddyfile para el subdominio DuckDNS + reverse proxy
+/// WebSocket al relay local. Dos modos:
+/// - Con [rutaCertificado]/[rutaClave] (lego DNS-01): tls
+///   manual + auto_https off, Caddy no intenta su propio
+///   ACME y no hace falta abrir el 80.
+/// - Sin certificado: TLS automático de Caddy (HTTP-01,
+///   necesita el 80 abierto).
+/// Con puerto wss distinto de 443 va https_port en el
+/// bloque global y la dirección pública lleva :<puerto>.
+String generarCaddyfile(String subdominio, int puertoRelay,
+    {int puertoWss = 443, String? rutaCertificado, String? rutaClave}) {
+  final manual = rutaCertificado != null && rutaClave != null;
+  final globales = [
+    if (puertoWss != 443) '\thttps_port $puertoWss',
+    if (manual) '\tauto_https off',
+  ];
+  String ruta(String r) => '"${r.replaceAll('\\', '/')}"';
+  return '${globales.isEmpty ? '' : '{\n${globales.join('\n')}\n}\n\n'}'
+      '${manual ? 'https://' : ''}$subdominio.duckdns.org'
+      '${manual && puertoWss != 443 ? ':$puertoWss' : ''} {\n'
+      '${manual ? '\ttls ${ruta(rutaCertificado)} ${ruta(rutaClave)}\n' : ''}'
+      '\treverse_proxy localhost:$puertoRelay\n'
+      '}\n';
+}
 
-/// Puertos a abrir en el router según haya Caddy andando.
+/// Puertos a abrir en el router según haya Caddy andando:
+/// wss + 80 (solo si el certificado es HTTP-01 de Caddy;
+/// con DNS-01 el 80 no hace falta), o el del relay para
+/// ws:// directo.
 List<int> puertosParaAbrir({
   required bool caddyAndando,
   required int puertoRelay,
+  int puertoWss = 443,
+  bool certificadoDns01 = false,
 }) =>
-    caddyAndando ? const [443, 80] : [puertoRelay];
+    caddyAndando
+        ? [puertoWss, if (!certificadoDns01) 80]
+        : [puertoRelay];
 
 /// Lanza un proceso; inyectable para testear sin Caddy real.
 typedef LanzarProceso = Future<Process> Function(
@@ -37,6 +65,9 @@ class ProcesoCaddy {
   ProcesoCaddy({
     required this.subdominio,
     required this.puertoRelay,
+    this.puertoWss = 443,
+    this.rutaCertificado,
+    this.rutaClave,
     this.rutaCaddyfile = 'Caddyfile',
     LanzarProceso? lanzar,
     this.avisar,
@@ -44,12 +75,23 @@ class ProcesoCaddy {
 
   final String subdominio;
   final int puertoRelay;
+
+  /// Puerto wss efectivo (443 o el alternativo 8443).
+  final int puertoWss;
+
+  /// Certificado/clave de lego (DNS-01); null = ACME de Caddy.
+  final String? rutaCertificado;
+  final String? rutaClave;
   final String rutaCaddyfile;
   final LanzarProceso _lanzar;
   final void Function(String mensaje)? avisar;
   Process? _proceso;
 
   bool get andando => _proceso != null;
+
+  /// Dirección wss pública, con puerto solo si no es 443.
+  String get direccionWss => 'wss://$subdominio.duckdns.org'
+      '${puertoWss == 443 ? '' : ':$puertoWss'}';
 
   String get _ejecutable {
     final nombre = Platform.isWindows ? 'caddy.exe' : 'caddy';
@@ -71,7 +113,10 @@ class ProcesoCaddy {
   Future<bool> iniciar() async {
     try {
       await File(rutaCaddyfile)
-          .writeAsString(generarCaddyfile(subdominio, puertoRelay));
+          .writeAsString(generarCaddyfile(subdominio, puertoRelay,
+              puertoWss: puertoWss,
+              rutaCertificado: rutaCertificado,
+              rutaClave: rutaClave));
       final proceso =
           await _lanzar(_ejecutable, ['run', '--config', rutaCaddyfile]);
       _proceso = proceso;
@@ -81,15 +126,15 @@ class ProcesoCaddy {
         if (_proceso == proceso) {
           _proceso = null;
           avisar?.call('Caddy se detuvo (código $codigo): la '
-              'dirección wss://$subdominio.duckdns.org deja de '
-              'andar; el relay sigue en ws://');
+              'dirección $direccionWss deja de andar; el relay '
+              'sigue en ws://');
         }
       }));
       // Darle un instante a fallar de entrada (p. ej. puerto
-      // 443 ocupado) antes de darlo por andando.
+      // wss ocupado en esta máquina) antes de darlo por andando.
       await Future<void>.delayed(const Duration(milliseconds: 300));
       if (_proceso == null) return false;
-      avisar?.call('Caddy andando: wss://$subdominio.duckdns.org '
+      avisar?.call('Caddy andando: $direccionWss '
           '(certificado automático, proxy a localhost:'
           '$puertoRelay)');
       return true;
@@ -106,5 +151,11 @@ class ProcesoCaddy {
     final proceso = _proceso;
     _proceso = null;
     proceso?.kill();
+  }
+
+  /// Reinicia para tomar un certificado renovado por lego.
+  Future<bool> reiniciar() async {
+    await detener();
+    return iniciar();
   }
 }

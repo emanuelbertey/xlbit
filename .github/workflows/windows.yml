@@ -60,6 +60,23 @@ jobs:
           Remove-Item build\windows\LICENSE, build\windows\README.md -ErrorAction SilentlyContinue
           # También junto al exe en bin/ (doble clic sin mover nada).
           Copy-Item build\windows\caddy.exe build\windows\bin\caddy.exe
+      - name: Descargar lego oficial (certificado DNS-01, MIT)
+        # Cliente ACME go-acme/lego, verificado contra el
+        # checksums.txt oficial (SHA-256). Con DNS-01 vía
+        # DuckDNS el certificado valida por TXT: no hace
+        # falta abrir el 80.
+        shell: pwsh
+        run: |
+          $version = "5.10.3"
+          $zip = "lego_v${version}_windows_amd64.zip"
+          Invoke-WebRequest "https://github.com/go-acme/lego/releases/download/v$version/$zip" -OutFile $zip
+          Invoke-WebRequest "https://github.com/go-acme/lego/releases/download/v$version/lego_${version}_checksums.txt" -OutFile lego_checksums.txt
+          $esperado = (Select-String -Path lego_checksums.txt -SimpleMatch "  $zip").Line.Split(" ")[0]
+          $real = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($real -ne $esperado) { throw "checksum de lego no coincide" }
+          Expand-Archive $zip -DestinationPath build\windows -Force
+          if (Test-Path build\windows\LICENSE) { Rename-Item build\windows\LICENSE LICENSE-lego.txt -Force }
+          Copy-Item build\windows\lego.exe build\windows\bin\lego.exe
       - name: Subir artifact
         uses: actions/upload-artifact@v4
         with:

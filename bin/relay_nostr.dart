@@ -4,10 +4,12 @@ import 'package:relay_nostr/abrir_puerto.dart';
 import 'package:relay_nostr/almacen_sqlite.dart';
 import 'package:relay_nostr/asistente_cli.dart';
 import 'package:relay_nostr/caddy.dart';
+import 'package:relay_nostr/certificado_dns.dart';
 import 'package:relay_nostr/config_relay.dart';
 import 'package:relay_nostr/duckdns.dart';
 import 'package:relay_nostr/identidad.dart';
 import 'package:relay_nostr/pausa_cli.dart';
+import 'package:relay_nostr/puerto_wss.dart';
 import 'package:relay_nostr/relay.dart';
 import 'package:relay_nostr/ruta_config.dart';
 
@@ -65,9 +67,23 @@ Future<void> _correr(List<String> args) async {
   if (config.configCli && stdin.hasTerminal && stdout.hasTerminal) {
     config = AsistenteCli(rutaToml: rutaToml).correr(config);
   }
+  // Puerto wss efectivo ANTES de fijar la URL pública: si el
+  // 443 está mapeado a otra máquina en el router, se cae a
+  // 8443 y la dirección anunciada lleva :8443.
+  final abridor = AbridorPuertoRouter(avisar: stdout.writeln);
+  if (config.upnp && config.wssCaddy && config.duckdnsSubdominio != null) {
+    final efectivo = await elegirPuertoWss(
+      configurado: config.wssPuerto,
+      abrir: abridor.abrir,
+      avisar: stdout.writeln,
+    );
+    if (efectivo != config.wssPuerto) {
+      config = config.copiar(wssPuerto: efectivo);
+    }
+  }
   // URL pública: la de [servidor] url, o derivada de DuckDNS
-  // ws://<subdominio>.duckdns.org:<puerto> (sin TLS: algunos
-  // clientes web exigen wss://).
+  // (wss con Caddy, ws:// sin TLS: algunos clientes web
+  // exigen wss://).
   final urlPublica = config.urlPublica ?? config.urlDuckdns(puerto);
   if (urlPublica != null) config = config.copiar(urlPublica: urlPublica);
   final almacen = AlmacenSqlite.abrir(ruta, config);
@@ -134,15 +150,41 @@ Future<void> _correr(List<String> args) async {
       avisar: stdout.writeln,
     )..iniciar();
   }
-  // wss:// vía Caddy empaquetado: certificado automático +
-  // reverse_proxy al relay. Si Caddy no está o falla, el
-  // relay sigue en ws:// y avisa claro.
+  // Certificado por DNS-01 con lego (TXT vía DuckDNS): no
+  // necesita abrir 80/443 para validar. Si lego no está o
+  // falla, Caddy cae a su ACME HTTP-01 (necesita el 80).
+  CertificadoDns? certificado;
+  var certificadoListo = false;
+  if (config.wssCaddy &&
+      config.certificadoDns01 &&
+      config.duckdnsSubdominio != null &&
+      config.duckdnsToken != null) {
+    certificado = CertificadoDns(
+      subdominio: config.duckdnsSubdominio!,
+      token: config.duckdnsToken!,
+      directorio: '${File(rutaToml).parent.path}/certificados',
+      email: config.acmeEmail,
+      avisar: stdout.writeln,
+    );
+    certificadoListo = await certificado.asegurar();
+    if (!certificadoListo) {
+      stdout.writeln('Certificado DNS-01 no listo: Caddy va a '
+          'intentar su ACME HTTP-01, que necesita el puerto '
+          '80 abierto en el router');
+    }
+  }
+  // wss:// vía Caddy empaquetado + reverse_proxy al relay.
+  // Con certificado de lego va tls manual; si Caddy no está
+  // o falla, el relay sigue en ws:// y avisa claro.
   ProcesoCaddy? caddy;
   var caddyAndando = false;
   if (config.wssCaddy && config.duckdnsSubdominio != null) {
     caddy = ProcesoCaddy(
       subdominio: config.duckdnsSubdominio!,
       puertoRelay: puerto,
+      puertoWss: config.wssPuerto,
+      rutaCertificado: certificadoListo ? certificado!.rutaCertificado : null,
+      rutaClave: certificadoListo ? certificado!.rutaClave : null,
       // Junto al relay.toml que se leyó (raíz del zip en el
       // layout bin/ + raíz), no en un cwd impredecible.
       rutaCaddyfile: '${File(rutaToml).parent.path}/Caddyfile',
@@ -150,21 +192,41 @@ Future<void> _correr(List<String> args) async {
     );
     caddyAndando = await caddy.iniciar();
   }
-  // UPnP/NAT-PMP/NAT-PCP: con Caddy andando se abren 443
-  // (wss) y 80 (certificado Let's Encrypt); sin Caddy, el
-  // puerto del relay para ws:// directo. Si falla, avisa y
-  // el relay sigue andando igual.
+  // Renovación diaria del certificado; al renovar, Caddy
+  // reinicia para tomar el nuevo.
+  certificado?.iniciarRenovacion(alRenovar: () {
+    final c = caddy;
+    if (c != null && c.andando) {
+      c.reiniciar().ignore();
+    }
+  });
+  // UPnP: el puerto wss ya se pidió arriba (con caída a
+  // 8443 si había conflicto); con Caddy andando falta el 80
+  // solo si el certificado es HTTP-01 (con DNS-01 no hace
+  // falta), sin Caddy el puerto del relay para ws://.
   final puertoRouter = PuertoRouter(
-    AbridorPuertoRouter(avisar: stdout.writeln),
+    abridor,
     activado: config.upnp,
     avisar: stdout.writeln,
   );
-  await puertoRouter.iniciar(
-      puertosParaAbrir(caddyAndando: caddyAndando, puertoRelay: puerto));
+  await puertoRouter.iniciar(caddyAndando
+      ? puertosParaAbrir(
+              caddyAndando: true,
+              puertoRelay: puerto,
+              puertoWss: config.wssPuerto,
+              certificadoDns01: certificadoListo)
+          .skip(1)
+          .toList()
+      : puertosParaAbrir(
+          caddyAndando: false,
+          puertoRelay: puerto,
+          puertoWss: config.wssPuerto));
   stdout.writeln('Ctrl+C para detener.');
   await ProcessSignal.sigint.watch().first;
   duckdns?.detener();
+  certificado?.detener();
   await puertoRouter.detener();
+  await abridor.cerrar();
   await caddy?.detener();
   await relay.detener();
   almacen.cerrar();
