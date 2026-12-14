@@ -81,10 +81,11 @@ Future<void> _correr(List<String> args) async {
       config = config.copiar(wssPuerto: efectivo);
     }
   }
-  // URL pública: la de [servidor] url, o derivada de DuckDNS
-  // (wss con Caddy, ws:// sin TLS: algunos clientes web
-  // exigen wss://).
-  final urlPublica = config.urlPublica ?? config.urlDuckdns(puerto);
+  // URL pública efectiva: la de [servidor] url si es otra
+  // dirección, o la derivada de DuckDNS con el puerto wss
+  // real (si cayó a 8443, lleva :8443 también en el log y
+  // en el anuncio 65/66, que lee config.urlPublica).
+  final urlPublica = config.urlPublicaEfectiva(puerto);
   if (urlPublica != null) config = config.copiar(urlPublica: urlPublica);
   final almacen = AlmacenSqlite.abrir(ruta, config);
   final relay = RelayNostr(almacen,

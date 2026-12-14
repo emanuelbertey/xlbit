@@ -487,6 +487,41 @@ void main() {
       expect(c2.wssPuerto, 443);
       expect(avisos2.join(), contains('wss_puerto'));
     });
+
+    test('URL pública efectiva: puerto real, explícita manda',
+        () {
+      const base = ConfigRelay(
+          wssCaddy: true, duckdnsSubdominio: 'minombre');
+      // 443: sin puerto en la URL.
+      expect(base.urlPublicaEfectiva(7777),
+          'wss://minombre.duckdns.org');
+      // Caída a 8443: la derivada lleva :8443.
+      final caida = base.copiar(wssPuerto: 8443);
+      expect(caida.urlPublicaEfectiva(7777),
+          'wss://minombre.duckdns.org:8443');
+      // Explícita guardada sin puerto (de antes de la caída):
+      // se corrige, anunciar sin :8443 apunta a otra máquina.
+      expect(
+          caida
+              .copiar(urlPublica: 'wss://minombre.duckdns.org')
+              .urlPublicaEfectiva(7777),
+          'wss://minombre.duckdns.org:8443');
+      // Explícita distinta: manda tal cual.
+      expect(
+          caida
+              .copiar(urlPublica: 'wss://relay.ejemplo.com')
+              .urlPublicaEfectiva(7777),
+          'wss://relay.ejemplo.com');
+      expect(
+          caida
+              .copiar(
+                  urlPublica: 'wss://minombre.duckdns.org:9443')
+              .urlPublicaEfectiva(7777),
+          'wss://minombre.duckdns.org:9443');
+      // Vacía = no configurada, se deriva.
+      expect(caida.copiar(urlPublica: '').urlPublicaEfectiva(7777),
+          'wss://minombre.duckdns.org:8443');
+    });
   });
 
   group('certificado DNS-01 con lego', () {

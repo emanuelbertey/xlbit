@@ -177,6 +177,31 @@ class ConfigRelay {
               '${wssPuerto == 443 ? '' : ':$wssPuerto'}'
           : 'ws://$duckdnsSubdominio.duckdns.org:$puerto';
 
+  /// URL pública efectiva al arrancar, ya con el puerto wss
+  /// real en [wssPuerto] (puede haber caído 443 -> 8443 por
+  /// conflicto en el router). Una [urlPublica] explícita en
+  /// el TOML manda, salvo que sea la misma dirección DuckDNS
+  /// derivada pero sin el puerto efectivo (p. ej. quedó
+  /// guardada `wss://<sub>.duckdns.org` de antes de la
+  /// caída a 8443): esa se corrige a la derivada, porque
+  /// anunciar sin :8443 apunta al 443 de otra máquina.
+  /// Vacía = no configurada, se deriva.
+  String? urlPublicaEfectiva(int puerto) {
+    final derivada = urlDuckdns(puerto);
+    final explicita = urlPublica?.trim();
+    if (explicita == null || explicita.isEmpty) return derivada;
+    if (derivada == null || !wssCaddy || wssPuerto == 443) {
+      return explicita;
+    }
+    final uri = Uri.tryParse(explicita);
+    final esDuckdnsSinPuerto = uri != null &&
+        uri.scheme == 'wss' &&
+        uri.host == '$duckdnsSubdominio.duckdns.org' &&
+        (!uri.hasPort || uri.port == 443) &&
+        (uri.path.isEmpty || uri.path == '/');
+    return esDuckdnsSinPuerto ? derivada : explicita;
+  }
+
   static const _mb = 1024 * 1024;
   int get bytesFirmas => cacheVerificacionMb * _mb ~/ 2;
   int get bytesTokens => cacheVerificacionMb * _mb ~/ 4;
@@ -352,7 +377,9 @@ class ConfigRelay {
 
     String? urlHttp(String clave) {
       final v = tabla['servidor']?[clave];
-      if (v == null) return null;
+      // Vacía = no configurada (así viene en el ejemplo):
+      // silencio, sin aviso.
+      if (v == null || (v is String && v.trim().isEmpty)) return null;
       final uri = v is String ? Uri.tryParse(v) : null;
       if (uri == null ||
           !(uri.scheme == 'http' || uri.scheme == 'https') ||
@@ -418,9 +445,8 @@ class ConfigRelay {
       contacto: tabla['servidor']?['contacto'] is String
           ? tabla['servidor']!['contacto'] as String
           : c.contacto,
-      urlPublica: tabla['servidor']?['url'] is String
-          ? tabla['servidor']!['url'] as String
-          : c.urlPublica,
+      // url vacía = no configurada: se deriva (DuckDNS/Host).
+      urlPublica: textoOpcional('servidor', 'url') ?? c.urlPublica,
       admins: adminsCrudos is List
           ? adminsCrudos.whereType<String>().toSet()
           : c.admins,

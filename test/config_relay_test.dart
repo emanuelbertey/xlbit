@@ -92,6 +92,17 @@ max_mensaje = 65536
       expect(avisos.join(), contains('icono_url'));
     });
 
+    test('icono/banner/url vacíos: no configurados, sin aviso',
+        () async {
+      final f = await _toml(dir,
+          '[servidor]\nicono_url = ""\nbanner_url = ""\nurl = ""\n');
+      final (c, avisos) = ConfigRelay.cargar(ruta: f.path, entorno: {});
+      expect(c.iconoUrl, isNull);
+      expect(c.bannerUrl, isNull);
+      expect(c.urlPublica, isNull);
+      expect(avisos, isEmpty);
+    });
+
     test('entorno pisa al TOML; RELAY_RAM_MB reparte', () async {
       final f = await _toml(dir, '[servidor]\npow_minimo = 8\n');
       final (c, _) = ConfigRelay.cargar(
