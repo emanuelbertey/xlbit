@@ -16,8 +16,8 @@ import 'sqlite_preparadas.dart';
 import 'tag_conductor.dart';
 
 class ConteosSqlite {
-  ConteosSqlite(this._db, this._preparadas, this._portones,
-      this._purgarExpirados,
+  ConteosSqlite(
+      this._db, this._preparadas, this._portones, this._purgarExpirados,
       [ConfigRelay? config])
       : config = config ?? ConfigRelay.actual;
 
@@ -101,12 +101,63 @@ class ConteosSqlite {
     if (cacheado != null && cacheado.$1 == cambios && cacheado.$2 == version) {
       return cacheado.$3;
     }
+    final porResto = filtros.length == 1
+        ? _dondePorResto(filtros.single, consultas.single, porton, paramsPorton)
+        : null;
     final conteo = _preparadas.selectPreparada(
-        'SELECT COUNT(*) AS c FROM events WHERE ($where) '
-        'AND $porton AND $portonG',
-        [...params, ...paramsPorton, ...paramsG]).first['c'] as int;
+        'SELECT COUNT(*) AS c FROM events '
+        'WHERE (${porResto?.$1 ?? where}) AND $porton AND $portonG',
+        [
+          ...(porResto?.$2 ?? params),
+          ...paramsPorton,
+          ...paramsG,
+        ]).first['c'] as int;
     _conteosCache.guardar(clave, (cambios, version, conteo));
     return conteo;
+  }
+
+  /// Condición alternativa para un solo filtro con letras de
+  /// tag y resto (kinds/authors/ids) más raro que la letra
+  /// conductora, o null si no conviene: maneja `events` por el
+  /// índice del resto y cada letra se prueba por PK con
+  /// EXISTS, en vez del `id IN (SELECT ...)` del where, que
+  /// materializa todos los ids del tag aunque el resultado sea
+  /// vacío. El REQ ya elegía lado así (tag_conductor.dart,
+  /// banco/bench_tag_resto.py), pero COUNT y registros
+  /// (NEG-OPEN) no: con 60.000 kind 1 y #t tema en 30.000,
+  /// COUNT kinds[7] + #t tardaba 70,4 ms por WebSocket
+  /// devolviendo cero, authors con 30 eventos + #t 33,1-33,8 y
+  /// #t [tema, otro] + kinds[7] 143,7 (variando `since` para
+  /// esquivar el cache de conteos; banco/
+  /// bench_count_tag_resto.py). EXISTS y no JOIN: un evento
+  /// con dos valores aceptados no se duplica, así COUNT no
+  /// necesita DISTINCT ni registros GROUP BY (el GROUP BY
+  /// además hacía escanear la PK entera en registros). Con
+  /// `search` no se usa: el prefiltro FTS va en el where de
+  /// siempre. El caso denso (resto también común) queda con
+  /// el where de siempre, que ya toca solo coincidencias.
+  (String, List<Object?>)? _dondePorResto(Filtro filtro, ConsultaSql consulta,
+      String porton, List<Object?> paramsPorton) {
+    if (consulta.terminos.isNotEmpty || consulta.tagLetras.isEmpty) {
+      return null;
+    }
+    final conductora = letraConductora(_preparadas, consulta.tagLetras);
+    if (conductora == null ||
+        !restoMasRaroQueTag(
+            _preparadas, filtro, conductora, porton, paramsPorton)) {
+      return null;
+    }
+    final cond = [consulta.whereSinTags];
+    final params = [...consulta.paramsSinTags];
+    for (final letra in consulta.tagLetras) {
+      cond.add('EXISTS (SELECT 1 FROM event_tags WHERE '
+          'event_tags.event_id = events.id AND event_tags.name = ? '
+          'AND event_tags.value IN '
+          '(${List.filled(letra.$2.length, '?').join(', ')}))');
+      params.add(letra.$1);
+      params.addAll(letra.$2);
+    }
+    return (cond.join(' AND '), params);
   }
 
   /// NIP-67 pista `auth`: ¿hay algún evento que matchee los
@@ -251,12 +302,14 @@ class ConteosSqlite {
     final (porton, params) = _portones.portonPrivados(autenticados);
     final (portonG, paramsG) =
         _portones.portonGrupos(ocultarGrupos, ocultarMetadatosGrupos);
+    final porResto = _dondePorResto(filtro, consulta, porton, params);
     return [
       for (final f in _preparadas.selectPreparada(
-          'SELECT created_at, id FROM events WHERE ($donde) '
+          'SELECT created_at, id FROM events '
+          'WHERE (${porResto?.$1 ?? donde}) '
           'AND $porton AND $portonG ORDER BY created_at ASC, id ASC '
           'LIMIT ?',
-          [...paramsDonde, ...params, ...paramsG, limite]))
+          [...(porResto?.$2 ?? paramsDonde), ...params, ...paramsG, limite]))
         (f['created_at'] as int, f['id'] as String),
     ];
   }

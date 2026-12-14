@@ -182,6 +182,64 @@ void main() {
         ]),
         4);
 
+    // Tag común + resto raro: contar maneja desde el resto y
+    // prueba el tag por PK (conteos_sqlite.dart _dondePorResto);
+    // el resultado es el mismo que materializando los ids.
+    for (var i = 0; i < 8; i++) {
+      await publicar(Evento.crear(beto, kind: 1, content: 'mate $i', tags: [
+        ['t', 'mate']
+      ]));
+    }
+    await publicar(Evento.crear(ana, kind: 1, content: 'doble', tags: [
+      ['t', 'mate'],
+      ['t', 'yerba'],
+    ]));
+    expect(
+        await contar([
+          {
+            'kinds': [7],
+            '#t': ['mate']
+          }
+        ]),
+        0,
+        reason: 'resto vacío con tag común');
+    expect(
+        await contar([
+          {
+            'authors': [ana.publica],
+            '#t': ['mate']
+          }
+        ]),
+        2,
+        reason: 'autor raro con tag común');
+    expect(
+        await contar([
+          {
+            'authors': [ana.publica],
+            '#t': ['mate', 'yerba']
+          }
+        ]),
+        2,
+        reason: 'evento con dos valores aceptados cuenta una vez');
+    expect(
+        await contar([
+          {
+            'kinds': [7],
+            '#t': ['mate'],
+            '#p': [ana.publica]
+          }
+        ]),
+        0,
+        reason: 'dos letras con resto raro');
+    expect(
+        await contar([
+          {
+            '#t': ['mate']
+          }
+        ]),
+        11,
+        reason: 'control denso sin resto');
+
     // NIP-11 declara 45.
     final http = HttpClient();
     final pedido =
