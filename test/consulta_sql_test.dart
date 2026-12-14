@@ -78,6 +78,20 @@ void main() {
       [
         {'since': 1700000010, 'until': 1700000020, 'kinds': [1, 7]}
       ],
+      // Varios kinds: una rama por kind
+      // (bench_kinds_valores.py), mismo resultado que Dart.
+      [
+        {'kinds': [1, 7], 'limit': 10}
+      ],
+      [
+        {'kinds': [1, 7, 2], 'since': 1700000040, 'limit': 7}
+      ],
+      [
+        {'kinds': [7, 1, 1], 'authors': [hexDe('autor-2')], 'limit': 5}
+      ],
+      [
+        {'kinds': [1, 9999], 'limit': 3}
+      ],
       [
         {'#t': ['tema2']}
       ],
@@ -287,6 +301,47 @@ void main() {
         isTrue);
     expect(almacen.hayOcultosPorAuth([Filtro({'#t': ['ajeno', 'nada']})]),
         isFalse);
+    almacen.cerrar();
+  });
+
+  test('varios kinds: ramas, orden entre kinds y hayMas', () async {
+    final dir = await Directory.systemTemp.createTemp('consulta_kinds');
+    addTearDown(() => dir.delete(recursive: true));
+    final almacen = AlmacenSqlite.abrir('${dir.path}/relay.db');
+    Evento deKind(int i, int kind) => Evento(
+          id: hexDe('kinds-$i'),
+          pubkey: hexDe('autor-kinds'),
+          createdAt: 1700000000 + i,
+          kind: kind,
+          tags: const [],
+          content: 'nota $i',
+          sig: hexDe('sig-kinds-$i') + hexDe('sig2-kinds-$i'),
+        );
+    // Intercalados: el orden final mezcla las ramas por fecha.
+    almacen.guardar(deKind(5, 7));
+    almacen.guardar(deKind(4, 1));
+    almacen.guardar(deKind(3, 30023));
+    almacen.guardar(deKind(2, 7));
+    almacen.guardar(deKind(1, 1));
+    final filtro = Filtro({'kinds': [1, 7], 'limit': 3});
+    final r = almacen.consultarIdsConMas([filtro]);
+    expect(r.ids, [hexDe('kinds-5'), hexDe('kinds-4'), hexDe('kinds-2')]);
+    expect(r.hayMas, isTrue);
+    final textos = almacen.consultarTextosConMas([filtro]);
+    expect(textos.textos.length, 3);
+    expect(textos.hayMas, isTrue);
+    // since que deja fuera todo lo pedido: cero, sin hayMas.
+    final vacio = almacen.consultarIdsConMas([
+      Filtro({'kinds': [1, 7], 'since': 1700000100, 'limit': 3})
+    ]);
+    expect(vacio.ids, isEmpty);
+    expect(vacio.hayMas, isFalse);
+    // Sin limit que corte: los 4 de kinds pedidos.
+    final todos = almacen.consultarIdsConMas([
+      Filtro({'kinds': [1, 7], 'limit': 10})
+    ]);
+    expect(todos.ids.length, 4);
+    expect(todos.hayMas, isFalse);
     almacen.cerrar();
   });
 

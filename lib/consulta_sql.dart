@@ -18,6 +18,12 @@ import 'filtro.dart';
 /// menciones ya es un filtro ancho).
 const maxValoresTagRamas = 128;
 
+/// Tope de kinds para resolverlos por ramas (una por kind,
+/// consultas_sqlite.dart), mismo criterio que
+/// [maxValoresTagRamas]: cada rama repite el resto de la
+/// consulta y sus parámetros.
+const maxKindsRamas = 128;
+
 class ConsultaSql {
   ConsultaSql(this.where, this.params,
       {this.relevancia,
@@ -28,7 +34,10 @@ class ConsultaSql {
       this.paramsSinSearch = const [],
       this.tagLetras = const [],
       this.whereSinTags = '1',
-      this.paramsSinTags = const []});
+      this.paramsSinTags = const [],
+      this.kindsRamas = const [],
+      this.whereSinKinds = '1',
+      this.paramsSinKinds = const []});
 
   /// Condición sin la palabra WHERE; `0` si nada puede coincidir.
   final String where;
@@ -99,6 +108,23 @@ class ConsultaSql {
   final List<(String, List<String>)> tagLetras;
   final String whereSinTags;
   final List<Object?> paramsSinTags;
+
+  /// Kinds del filtro si trae 2..[maxKindsRamas] (con uno solo
+  /// el `kind IN (?)` ya entra por el índice y corta en el
+  /// LIMIT), y la condición sin la de kinds. La consulta
+  /// ordenada por fecha (consultas_sqlite.dart) hace una rama
+  /// por kind caminando (kind, created_at DESC, id) y cortando
+  /// en el LIMIT, unidas con UNION ALL: con el `kind IN (?, ?)`
+  /// el planificador escaneaba idx_events_created probando el
+  /// kind fila por fila (ese índice no lo lleva) y un
+  /// `kinds [1, 7] since` reciente sobre un relay tapado de
+  /// 30023 nuevos tardaba 64,9 ms por WebSocket devolviendo
+  /// cero eventos, contra 0,71 ms con kinds[1] solo
+  /// (banco/bench_kinds_valores.py). COUNT y registros quedan
+  /// con el [where] de siempre.
+  final List<int> kindsRamas;
+  final String whereSinKinds;
+  final List<Object?> paramsSinKinds;
 }
 
 /// Rango [prefijo, sucesor) equivalente a startsWith, usable por
@@ -157,6 +183,11 @@ ConsultaSql filtroASql(Filtro f) {
   final params = <Object?>[];
   if (f.ids != null) _prefijos(cond, params, 'id', f.ids!);
   if (f.authors != null) _prefijos(cond, params, 'pubkey', f.authors!);
+  // Foto antes de kinds: la condición sin ellos, para la
+  // consulta por ramas (ver kindsRamas). Lo que sigue
+  // (since/until, tags, search) se agrega a ambas.
+  final condSinKinds = List<String>.of(cond);
+  final paramsSinKinds = List<Object?>.of(params);
   if (f.kinds != null) {
     if (f.kinds!.isEmpty) {
       cond.add('0');
@@ -171,10 +202,14 @@ ConsultaSql filtroASql(Filtro f) {
   if (f.since != null) {
     cond.add('events.created_at >= ?');
     params.add(f.since);
+    condSinKinds.add('events.created_at >= ?');
+    paramsSinKinds.add(f.since);
   }
   if (f.until != null) {
     cond.add('events.created_at <= ?');
     params.add(f.until);
+    condSinKinds.add('events.created_at <= ?');
+    paramsSinKinds.add(f.until);
   }
   // Foto antes de los tags: la condición sin ninguna letra,
   // para la consulta que maneja desde event_tags (ver
@@ -190,14 +225,19 @@ ConsultaSql filtroASql(Filtro f) {
   for (final tag in f.tagsFiltro.entries) {
     if (tag.value.isEmpty) {
       cond.add('0');
+      condSinKinds.add('0');
       continue;
     }
     // IN sobre el índice (name, value, event_id): SQLite entra por
     // los tags que coinciden, no escanea events probando EXISTS.
-    cond.add('id IN (SELECT event_id FROM event_tags WHERE '
-        'name = ? AND value IN (${_marcas(tag.value.length)}))');
+    final condicionTag = 'id IN (SELECT event_id FROM event_tags WHERE '
+        'name = ? AND value IN (${_marcas(tag.value.length)}))';
+    cond.add(condicionTag);
     params.add(tag.key);
     params.addAll(tag.value);
+    condSinKinds.add(condicionTag);
+    paramsSinKinds.add(tag.key);
+    paramsSinKinds.addAll(tag.value);
   }
   // NIP-50: cada término debe estar en el contenido (AND).
   // Sin `lower(content)`: el LIKE de SQLite ya es insensible a
@@ -221,6 +261,8 @@ ConsultaSql filtroASql(Filtro f) {
     params.add(patronLike(t));
     condSinTags.add("events.content LIKE ? ESCAPE '\\'");
     paramsSinTags.add(patronLike(t));
+    condSinKinds.add("events.content LIKE ? ESCAPE '\\'");
+    paramsSinKinds.add(patronLike(t));
   }
   final relevancia = terminos.isEmpty
       ? null
@@ -237,6 +279,13 @@ ConsultaSql filtroASql(Filtro f) {
       tagLetras: tagLetras,
       whereSinTags: condSinTags.isEmpty ? '1' : condSinTags.join(' AND '),
       paramsSinTags: paramsSinTags,
+      kindsRamas: f.kinds != null &&
+              f.kinds!.length >= 2 &&
+              f.kinds!.length <= maxKindsRamas
+          ? f.kinds!
+          : const [],
+      whereSinKinds: condSinKinds.isEmpty ? '1' : condSinKinds.join(' AND '),
+      paramsSinKinds: paramsSinKinds,
       matchFts: indexables.isEmpty
           ? null
           : indexables
