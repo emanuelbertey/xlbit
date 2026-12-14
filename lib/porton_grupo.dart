@@ -50,10 +50,10 @@ void difundirGrupo(Sesion sesion, Evento e) {
   final porton = portonGrupo(sesion, e);
   // Evento codificado una vez, prefijo por subId (difusion.dart).
   final textos = TextosEvento(e);
-  // Solo las candidatas por kind (índice en sesion.dart); el
+  // Solo las candidatas por kind/autor (índices en sesion.dart); el
   // portón se prueba una vez por conexión candidata.
   final pasaPorton = <WebSocket, bool>{};
-  for (final sub in sesion.candidatas(e.kind)) {
+  for (final sub in sesion.candidatas(e)) {
     final pasa = pasaPorton.putIfAbsent(
         sub.ws, () => porton(sesion.autenticados[sub.ws] ?? const <String>{}));
     if (!pasa) continue;

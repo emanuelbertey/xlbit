@@ -37,9 +37,9 @@ void _difundir(Sesion sesion, Evento e) {
   // la lista 13534 crece con los miembros y re-codificarla por
   // subId distinto cobraba O(miembros × subIds) por alta/baja.
   final textos = TextosEvento(e);
-  // Solo las candidatas por kind (índice en sesion.dart): no se
+  // Solo las candidatas por kind/autor (índices en sesion.dart): no se
   // prueba cada suscripción viva contra cada evento firmado.
-  for (final sub in sesion.candidatas(e.kind)) {
+  for (final sub in sesion.candidatas(e)) {
     if (sub.filtros.any((f) => f.coincide(e))) {
       final (texto, bytes) = textos.para(sub.subId);
       sesion.enviarTexto(sub.ws, texto, bytesUtf8: bytes);
