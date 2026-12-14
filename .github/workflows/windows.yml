@@ -45,8 +45,9 @@ jobs:
           $zip = "caddy_${version}_windows_amd64.zip"
           Invoke-WebRequest "https://github.com/caddyserver/caddy/releases/download/v$version/$zip" -OutFile $zip
           Invoke-WebRequest "https://github.com/caddyserver/caddy/releases/download/v$version/caddy_${version}_checksums.txt" -OutFile checksums.txt
-          $esperado = (Select-String -Path checksums.txt -Pattern $zip).Line.Split(" ")[0]
-          $real = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          $esperado = (Select-String -Path checksums.txt -SimpleMatch "  $zip").Line.Split(" ")[0]
+          # El checksums.txt oficial de Caddy es SHA-512, no 256.
+          $real = (Get-FileHash $zip -Algorithm SHA512).Hash.ToLower()
           if ($real -ne $esperado) { throw "checksum de Caddy no coincide" }
           Expand-Archive $zip -DestinationPath build\windows -Force
           Remove-Item build\windows\LICENSE, build\windows\README.md -ErrorAction SilentlyContinue
