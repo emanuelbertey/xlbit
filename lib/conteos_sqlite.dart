@@ -13,6 +13,7 @@ import 'filtro.dart';
 import 'portones_sqlite.dart';
 import 'config_relay.dart';
 import 'sqlite_preparadas.dart';
+import 'tag_conductor.dart';
 
 class ConteosSqlite {
   ConteosSqlite(this._db, this._preparadas, this._portones,
@@ -137,15 +138,18 @@ class ConteosSqlite {
     // común sobre 60.000 eventos eran ~51 ms de esta pista sola
     // (banco/bench_busqueda.py), contra ~0 sin eventos privados
     // entrando por el índice de kind.
-    // Un solo filtro con una sola letra de tag: JOIN contra
+    // Un solo filtro con letras de tag: JOIN contra
     // event_tags en vez del `id IN (SELECT ...)` del where,
     // que materializa todos los ids del tag antes de probar el
     // primer kind — un REQ #t con 30.000 coincidencias y sin
     // kinds (la pista corre porque podría matchear un 1059)
     // pagaba 160-324 ms en esta existencia sola, con la
     // consulta de eventos ya resuelta por el índice de tags
-    // (banco/bench_tag_comun.py), y con dos valores comunes
-    // otros tanto (banco/bench_tag_valores.py). Con el JOIN el
+    // (banco/bench_tag_comun.py), con dos valores comunes
+    // otros tanto (banco/bench_tag_valores.py) y con dos
+    // letras (`#t + #p`) lo suyo (banco/bench_tag_letras.py).
+    // Maneja la letra más rara (tag_conductor.dart) y las
+    // demás se prueban por PK. Con el JOIN el
     // planificador maneja desde el kind privado probando el
     // tag por PK (value IN con los valores, una sonda por
     // valor y evento privado) o desde el tag, lo que sea más
@@ -154,19 +158,34 @@ class ConteosSqlite {
     // valores las sondas por evento privado salen más caras
     // que materializar, y queda el where de siempre.
     final unica = consultas.length == 1 ? consultas.single : null;
-    final tagLetra = unica?.tagLetra;
-    final porTag = tagLetra != null && tagLetra.$2.length <= maxValoresTagRamas;
+    final conductora = unica == null || unica.tagLetras.isEmpty
+        ? null
+        : letraConductora(_preparadas, unica.tagLetras);
+    final porTag = conductora != null;
+    final otras = conductora == null
+        ? null
+        : pruebanOtrasLetras(unica!.tagLetras, conductora);
     final desde = !porTag
         ? 'events'
-        : 'events JOIN event_tags ON event_tags.event_id = events.id';
+        : 'events JOIN event_tags ON event_tags.event_id = events.id'
+            '${otras!.joins}';
     final donde = !porTag
         ? '($where)'
-        : '(${unica!.whereSinTag} AND event_tags.name = ? '
+        : '(${unica!.whereSinTags} AND event_tags.name = ? '
             'AND event_tags.value IN '
-            '(${List.filled(tagLetra.$2.length, '?').join(', ')}))';
+            '(${List.filled(conductora.$2.length, '?').join(', ')}) '
+            'AND ${otras!.donde})';
     final paramsDonde = !porTag
         ? params
-        : [...unica!.paramsSinTag, tagLetra.$1, ...tagLetra.$2];
+        : [
+            // Los parámetros del FROM (JOIN de otras letras)
+            // van antes que los del WHERE en el texto SQL.
+            ...otras!.paramsJoins,
+            ...unica!.paramsSinTags,
+            conductora.$1,
+            ...conductora.$2,
+            ...otras.paramsDonde,
+          ];
     if (ocultarGrupos.isEmpty && ocultarMetadatosGrupos.isEmpty) {
       // CROSS JOIN: events primero, para que entre por el índice
       // de kind privado y pruebe el tag por PK. Sin fijar el
@@ -177,7 +196,7 @@ class ConteosSqlite {
       final desdeKind = !porTag
           ? desde
           : 'events CROSS JOIN event_tags '
-              'ON event_tags.event_id = events.id';
+              'ON event_tags.event_id = events.id${otras!.joins}';
       return _preparadas
           .selectPreparada(
               'SELECT 1 FROM $desdeKind WHERE kind IN '

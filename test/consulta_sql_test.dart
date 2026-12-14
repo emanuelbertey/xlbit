@@ -97,6 +97,23 @@ void main() {
       [
         {'#e': [hexDe('ev-5')], '#p': [hexDe('autor-1')]}
       ],
+      // Varias letras: maneja la más rara y las demás van por
+      // PK (bench_tag_letras.py), mismo resultado que Dart.
+      [
+        {'#t': ['tema1', 'tema2'],
+         '#p': [hexDe('autor-1'), hexDe('autor-2')], 'limit': 10}
+      ],
+      [
+        {'#t': ['tema1'], '#d': ['doc1', 'doc2'], 'kinds': [1],
+         'until': 1700000030, 'limit': 7}
+      ],
+      [
+        {'#e': [hexDe('ev-5'), hexDe('ev-6')],
+         '#p': [hexDe('autor-1')], '#t': ['tema0', 'tema3']}
+      ],
+      [
+        {'#t': ['tema1'], '#p': <String>[]}
+      ],
       [
         {'kinds': [1], 'limit': 5},
         {'#t': ['tema1'], 'limit': 5},
@@ -269,6 +286,97 @@ void main() {
     expect(almacen.hayOcultosPorAuth([Filtro({'#t': ['tema', 'otro']})]),
         isTrue);
     expect(almacen.hayOcultosPorAuth([Filtro({'#t': ['ajeno', 'nada']})]),
+        isFalse);
+    almacen.cerrar();
+  });
+
+  test('varias letras de tag: conductora rara, dedupe y hayMas', () async {
+    final dir = await Directory.systemTemp.createTemp('consulta_tag_letras');
+    addTearDown(() => dir.delete(recursive: true));
+    final almacen = AlmacenSqlite.abrir('${dir.path}/relay.db');
+    Evento conTags(int i, List<List<String>> tags, {int kind = 1}) => Evento(
+          id: hexDe('letras-$i'),
+          pubkey: hexDe('autor-letras'),
+          createdAt: 1700000000 + i,
+          kind: kind,
+          tags: tags,
+          content: 'nota $i',
+          sig: hexDe('sig-letras-$i') + hexDe('sig2-letras-$i'),
+        );
+    final ana = hexDe('ana');
+    final beto = hexDe('beto');
+    // El más nuevo trae dos valores de la letra no conductora:
+    // el EXISTS no lo duplica ni se come el limit.
+    almacen.guardar(conTags(5, [
+      ['t', 'tema'],
+      ['p', ana],
+      ['p', beto],
+    ]));
+    almacen.guardar(conTags(4, [
+      ['t', 'tema'],
+      ['p', beto],
+    ]));
+    almacen.guardar(conTags(3, [
+      ['t', 'otro'],
+      ['p', ana],
+    ]));
+    almacen.guardar(conTags(2, [
+      ['t', 'tema'],
+      ['p', hexDe('carla')],
+    ]));
+    almacen.guardar(conTags(1, [
+      ['t', 'tema'],
+      ['p', ana],
+    ]));
+    final filtro = Filtro({
+      '#t': ['tema', 'otro'],
+      '#p': [ana, beto],
+      'limit': 3,
+    });
+    final r = almacen.consultarIdsConMas([filtro]);
+    expect(r.ids, [hexDe('letras-5'), hexDe('letras-4'), hexDe('letras-3')]);
+    expect(r.hayMas, isTrue);
+    final todos = almacen.consultarIdsConMas([
+      Filtro({
+        '#t': ['tema', 'otro'],
+        '#p': [ana, beto],
+        'limit': 10,
+      })
+    ]);
+    expect(todos.ids.toSet().length, 4);
+    expect(todos.hayMas, isFalse);
+    // Pista auth con dos letras: un 1059 que cumple ambas la
+    // enciende; si la segunda letra no cumple, no.
+    expect(
+        almacen.hayOcultosPorAuth([
+          Filtro({
+            '#t': ['tema'],
+            '#p': [ana]
+          })
+        ]),
+        isFalse);
+    almacen.guardar(conTags(
+        6,
+        [
+          ['t', 'tema'],
+          ['p', ana],
+        ],
+        kind: 1059));
+    expect(
+        almacen.hayOcultosPorAuth([
+          Filtro({
+            '#t': ['tema'],
+            '#p': [ana]
+          })
+        ]),
+        isTrue);
+    expect(
+        almacen.hayOcultosPorAuth([
+          Filtro({
+            '#t': ['tema'],
+            '#p': [hexDe('nadie')]
+          })
+        ]),
         isFalse);
     almacen.cerrar();
   });

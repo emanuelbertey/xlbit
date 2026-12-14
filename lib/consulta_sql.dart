@@ -26,9 +26,9 @@ class ConsultaSql {
       this.terminos = const [],
       this.whereSinSearch = '1',
       this.paramsSinSearch = const [],
-      this.tagLetra,
-      this.whereSinTag = '1',
-      this.paramsSinTag = const []});
+      this.tagLetras = const [],
+      this.whereSinTags = '1',
+      this.paramsSinTags = const []});
 
   /// Condición sin la palabra WHERE; `0` si nada puede coincidir.
   final String where;
@@ -73,26 +73,32 @@ class ConsultaSql {
   /// trigramas: queda solo el LIKE, como antes.
   final String? matchFts;
 
-  /// Única letra de tag del filtro (`#t: [tema, otro]`), si
-  /// trae exactamente una con valores, y la condición sin ella.
-  /// La consulta ordenada por fecha (consultas_sqlite.dart)
-  /// maneja desde el índice (name, value, created_at DESC,
-  /// event_id) de event_tags: un JOIN por valor, cada rama
+  /// Letras de tag del filtro (`#t: [tema, otro]`, `#p: [...]`),
+  /// si trae al menos una y ninguna vacía (una vacía no
+  /// matchea nada y el [where] ya lo dice con `0`), y la
+  /// condición sin ninguna de ellas. La consulta ordenada por
+  /// fecha (consultas_sqlite.dart) maneja desde el índice
+  /// (name, value, created_at DESC, event_id) de event_tags:
+  /// una letra conductora (la única, o la más rara según
+  /// tag_conductor.dart), un JOIN por valor, cada rama
   /// caminando su rango ya ordenado y cortando en el LIMIT, y
   /// con varios valores las ramas se unen con UNION ALL y se
-  /// deduplican por id afuera. La condición
-  /// `id IN (SELECT ...)` del [where] materializaba todos los
-  /// ids del tag y ordenaba antes del LIMIT — un #t con 30.000
-  /// coincidencias y limit=50 tardaba 160-324 ms por WebSocket
-  /// contra 0,8 ms de un tag raro (banco/bench_tag_comun.py), y
-  /// con dos valores comunes 735 ms, x10 valores 825 ms
-  /// (banco/bench_tag_valores.py). Con varias letras no hay un
-  /// solo rango ordenado que caminar y queda el [where] de
-  /// siempre, igual que en COUNT/registros (contar exacto sí
-  /// tiene que tocar todas las coincidencias; tiene cache).
-  final (String, List<String>)? tagLetra;
-  final String whereSinTag;
-  final List<Object?> paramsSinTag;
+  /// deduplican por id afuera; las demás letras se prueban
+  /// por PK con EXISTS. La condición `id IN (SELECT ...)` del
+  /// [where] materializaba todos los ids del tag y ordenaba
+  /// antes del LIMIT — un #t con 30.000 coincidencias y
+  /// limit=50 tardaba 160-324 ms por WebSocket contra 0,8 ms
+  /// de un tag raro (banco/bench_tag_comun.py), con dos
+  /// valores comunes 735 ms, x10 valores 825 ms
+  /// (banco/bench_tag_valores.py), y con dos letras
+  /// (`#t + #p`) 98-333 ms aunque una fuera rara o la
+  /// intersección densa (banco/bench_tag_letras.py). COUNT y
+  /// registros quedan con el [where] de siempre (contar
+  /// exacto sí tiene que tocar todas las coincidencias;
+  /// tiene cache).
+  final List<(String, List<String>)> tagLetras;
+  final String whereSinTags;
+  final List<Object?> paramsSinTags;
 }
 
 /// Rango [prefijo, sucesor) equivalente a startsWith, usable por
@@ -170,15 +176,17 @@ ConsultaSql filtroASql(Filtro f) {
     cond.add('events.created_at <= ?');
     params.add(f.until);
   }
-  // Foto antes de los tags: la condición sin el tag único, para
-  // la consulta que maneja desde event_tags (ver tagLetra). Los
-  // LIKE de search se agregan después a ambas.
-  final condSinTag = List<String>.of(cond);
-  final paramsSinTag = List<Object?>.of(params);
-  final tagLetra =
-      f.tagsFiltro.length == 1 && f.tagsFiltro.values.single.isNotEmpty
-          ? (f.tagsFiltro.keys.single, f.tagsFiltro.values.single)
-          : null;
+  // Foto antes de los tags: la condición sin ninguna letra,
+  // para la consulta que maneja desde event_tags (ver
+  // tagLetras). Los LIKE de search se agregan después a ambas.
+  final condSinTags = List<String>.of(cond);
+  final paramsSinTags = List<Object?>.of(params);
+  final tagLetras =
+      f.tagsFiltro.isNotEmpty && f.tagsFiltro.values.every((v) => v.isNotEmpty)
+          ? [
+              for (final e in f.tagsFiltro.entries) (e.key, e.value),
+            ]
+          : const <(String, List<String>)>[];
   for (final tag in f.tagsFiltro.entries) {
     if (tag.value.isEmpty) {
       cond.add('0');
@@ -211,8 +219,8 @@ ConsultaSql filtroASql(Filtro f) {
   for (final t in terminos) {
     cond.add("events.content LIKE ? ESCAPE '\\'");
     params.add(patronLike(t));
-    condSinTag.add("events.content LIKE ? ESCAPE '\\'");
-    paramsSinTag.add(patronLike(t));
+    condSinTags.add("events.content LIKE ? ESCAPE '\\'");
+    paramsSinTags.add(patronLike(t));
   }
   final relevancia = terminos.isEmpty
       ? null
@@ -226,9 +234,9 @@ ConsultaSql filtroASql(Filtro f) {
       terminos: terminos,
       whereSinSearch: whereSinSearch,
       paramsSinSearch: paramsSinSearch,
-      tagLetra: tagLetra,
-      whereSinTag: condSinTag.isEmpty ? '1' : condSinTag.join(' AND '),
-      paramsSinTag: paramsSinTag,
+      tagLetras: tagLetras,
+      whereSinTags: condSinTags.isEmpty ? '1' : condSinTags.join(' AND '),
+      paramsSinTags: paramsSinTags,
       matchFts: indexables.isEmpty
           ? null
           : indexables

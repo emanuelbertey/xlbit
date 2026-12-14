@@ -13,6 +13,7 @@ import 'fila_evento.dart';
 import 'filtro.dart';
 import 'portones_sqlite.dart';
 import 'sqlite_preparadas.dart';
+import 'tag_conductor.dart';
 import 'ventana_busqueda.dart';
 
 class ConsultasSqlite {
@@ -180,7 +181,7 @@ class ConsultasSqlite {
       // bm25; con solo términos cortos queda la expresión de
       // apariciones sobre el escaneo, como antes.
       final matchFts = consulta.matchFts;
-      // Una sola letra de tag sin search: maneja el índice
+      // Letras de tag sin search: maneja el índice
       // (name, value, created_at DESC, event_id) de event_tags
       // y el orden sale de ahí, cortando en el LIMIT
       // (consulta_sql.dart). Las cotas since/until se repiten
@@ -198,26 +199,47 @@ class ConsultasSqlite {
       // `IN` del where — #t [tema, otro] con 30.000
       // coincidencias cada uno y limit=50 tardaba 735 ms por
       // WebSocket, x10 valores 825 ms
-      // (banco/bench_tag_valores.py). El tope de valores y el
-      // de parámetros totales (cada rama repite el resto de la
-      // consulta: authors/portones grandes por rama pasarían
-      // el límite de variables de SQLite) dejan el `IN` de
-      // siempre para filtros desmesurados.
-      final tagLetra = consulta.terminos.isEmpty ? consulta.tagLetra : null;
-      final valoresTag = tagLetra?.$2 ?? const <String>[];
-      final paramsPorRama = consulta.paramsSinTag.length +
+      // (banco/bench_tag_valores.py). Con varias letras
+      // maneja la más rara (tag_conductor.dart) y las demás
+      // se prueban por PK (tag_conductor.dart): `#t + #p` materializaba
+      // los ids de ambas letras (98-333 ms por WebSocket con
+      // 60.000 eventos, banco/bench_tag_letras.py). El tope
+      // de valores de la conductora y el de parámetros
+      // totales (cada rama repite el resto de la consulta:
+      // authors/portones/otras letras grandes por rama
+      // pasarían el límite de variables de SQLite) dejan el
+      // `IN` de siempre para filtros desmesurados.
+      final conductora =
+          consulta.terminos.isEmpty && consulta.tagLetras.isNotEmpty
+              ? letraConductora(_preparadas, consulta.tagLetras)
+              : null;
+      final valoresTag = conductora?.$2 ?? const <String>[];
+      final otras = conductora == null
+          ? null
+          : pruebanOtrasLetras(consulta.tagLetras, conductora);
+      final paramsPorRama = consulta.paramsSinTags.length +
+          (otras?.paramsJoins.length ?? 0) +
+          (otras?.paramsDonde.length ?? 0) +
           paramsPorton.length +
           paramsG.length +
           4;
-      final porRamas = tagLetra != null &&
-          valoresTag.length <= maxValoresTagRamas &&
-          valoresTag.length * paramsPorRama <= 30000;
+      final porRamas =
+          conductora != null && valoresTag.length * paramsPorRama <= 30000;
+      // Con otra letra de un valor, el JOIN contra su PK va
+      // entre la conductora y events con el orden fijado por
+      // CROSS JOIN (tag_conductor.dart): caminar la
+      // conductora, probar la otra letra y buscar el evento
+      // solo si cumple. Sin ese JOIN queda el JOIN común y
+      // el planificador elige desde dónde manejar.
       final desde = matchFts != null
           ? 'events JOIN events_fts ON events_fts.rowid = events.rowid'
-          : porRamas
-              ? 'events JOIN event_tags '
-                  'ON event_tags.event_id = events.id'
-              : 'events';
+          : porRamas && otras!.joins.isNotEmpty
+              ? 'event_tags${otras.joins} '
+                  'CROSS JOIN events ON events.id = event_tags.event_id'
+              : porRamas
+                  ? 'events JOIN event_tags '
+                      'ON event_tags.event_id = events.id'
+                  : 'events';
       final orden = matchFts != null
           ? 'bm25(events_fts) ASC, events.created_at DESC, events.id ASC'
           : porRamas
@@ -227,16 +249,21 @@ class ConsultasSqlite {
                   : '(${consulta.relevancia}) DESC, created_at DESC, id ASC';
       final donde = !porRamas
           ? consulta.where
-          : '${consulta.whereSinTag} AND event_tags.name = ? '
+          : '${consulta.whereSinTags} AND event_tags.name = ? '
               'AND event_tags.value = ?'
               '${filtro.since == null ? '' : ' AND event_tags.created_at >= ?'}'
-              '${filtro.until == null ? '' : ' AND event_tags.created_at <= ?'}';
+              '${filtro.until == null ? '' : ' AND event_tags.created_at <= ?'}'
+              ' AND ${otras!.donde}';
       List<Object?> paramsRama(String valor) => [
-            ...consulta.paramsSinTag,
-            tagLetra!.$1,
+            // Los parámetros del FROM (JOIN de otras letras)
+            // van antes que los del WHERE en el texto SQL.
+            ...otras!.paramsJoins,
+            ...consulta.paramsSinTags,
+            conductora!.$1,
             valor,
             if (filtro.since != null) filtro.since,
             if (filtro.until != null) filtro.until,
+            ...otras.paramsDonde,
             ...paramsPorton,
             ...paramsG,
             limite + 1,
