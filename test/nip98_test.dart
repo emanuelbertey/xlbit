@@ -144,8 +144,8 @@ void main() {
     final info = await t.info11();
     print('supported_nips: ${info['supported_nips']}');
     expect(info['supported_nips'], contains(98));
-    expect(info['supported_nips'], isNot(contains(65)));
-    expect(info['supported_nips'], isNot(contains(66)));
+    expect(info['supported_nips'], contains(65));
+    expect(info['supported_nips'], contains(66));
     await t.cerrar();
   });
 }

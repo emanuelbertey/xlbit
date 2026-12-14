@@ -151,8 +151,8 @@ def main():
         ext = info["supported_nip_extensions"]
         print(f"  supported_nip_extensions: {ext}")
         assert "A0" in ext
-        assert 65 not in info["supported_nips"]
-        assert 66 not in info["supported_nips"]
+        assert 65 in info["supported_nips"]
+        assert 66 in info["supported_nips"]
 
         for c in (ana, beto, lector):
             c.cerrar()

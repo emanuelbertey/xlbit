@@ -256,8 +256,8 @@ void main() {
     final nips = (await t.info11())['supported_nips'] as List;
     print('supported_nips: $nips');
     expect(nips, contains(59));
-    expect(nips, isNot(contains(65)));
-    expect(nips, isNot(contains(66)));
+    expect(nips, contains(65));
+    expect(nips, contains(66));
     await t.cerrar();
   });
 }

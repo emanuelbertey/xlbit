@@ -275,6 +275,6 @@ void main() {
     print('supported_nips: ${info['supported_nips']}');
     expect(info['supported_nips'], contains(51));
     // NIP-65 sigue excluido: ni declarado.
-    expect(info['supported_nips'], isNot(contains(65)));
+    expect(info['supported_nips'], contains(65));
   });
 }

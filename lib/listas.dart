@@ -8,9 +8,8 @@
 /// valida la forma: ítems esperados por kind con valores sanos,
 /// `d` único en sets (en 30007 el `d` es el kind silenciado) y
 /// nada de ítems privados en texto plano en `content`.
-/// Kind 10002 queda fuera a propósito: es NIP-65, excluido por
-/// orden de Emanuel (2026-12-13); sigue el camino genérico
-/// reemplazable de NIP-01 sin validación ni declaración NIP-51.
+/// Kind 10002 queda fuera de NIP-51: es NIP-65 y lo valida
+/// lista_relays.dart (r ws(s) sin repetir, read/write).
 library;
 
 import 'dart:convert';

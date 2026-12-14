@@ -7,6 +7,8 @@ import 'dart:io';
 
 import 'almacen_sqlite.dart';
 import 'identidad.dart';
+import 'nips_soportados.dart';
+import 'publicacion_relay.dart';
 import 'limites.dart';
 import 'config_relay.dart';
 import 'gestion_rpc.dart';
@@ -54,8 +56,16 @@ class RelayNostr {
             rafagaUpgrade: rafagaUpgrade,
             upgradePorSegundo: upgradePorSegundo,
             topeClaimsPendientes: topeClaimsPendientes,
-            topeRegistrosNeg: topeRegistrosNeg);
+            topeRegistrosNeg: topeRegistrosNeg),
+        publicacion = PublicacionRelay(
+            (config ?? ConfigRelay.actual)
+                .copiar(urlPublica: urlPublica),
+            identidad);
   final Sesion sesion;
+
+  /// Publicación propia NIP-65/66: apagada salvo
+  /// [publicacion] auto_push = true en relay.toml.
+  final PublicacionRelay publicacion;
 
   /// Ping WS para cortar conexiones muertas (ver limites.dart).
   final Duration intervaloPing;
@@ -79,9 +89,12 @@ class RelayNostr {
     // hasta 2 x 120 s (ver limites.dart).
     _servidor!.idleTimeout = idleHttp;
     _servidor!.listen(_alPedido);
+    // NIP-65/66 propios: solo si auto_push = true en el TOML.
+    publicacion.iniciar();
   }
 
   Future<void> detener() async {
+    publicacion.detener();
     await Future.wait([
       for (final ws in sesion.clientes.keys.toList()) sesion.cerrarConexion(ws),
     ]);
@@ -139,109 +152,12 @@ class RelayNostr {
           'name': sesion.gestion.info('name') ?? sesion.config.nombre,
           'description':
               sesion.gestion.info('description') ?? sesion.config.descripcion,
-          // NIP-11: supported_nips es lista de números, las
-          // extensiones con letra (5A/7D/A0/A3/A4/B0/C0/C7/CC/CD/F4) no
-          // entran; se declaran aparte, sin fingir un número. El
-          // 44, el 19, el 21 y el 27
-          // son librerías del proyecto (lib/nip44.dart,
-          // lib/nip19.dart, lib/nip21.dart,
-          // lib/referencias_texto.dart): el relay no descifra
-          // DM ajenos, en el protocolo van hex no bech32, la URI
-          // nostr: es para enlazar desde clientes/páginas y las
-          // referencias en el texto las trata el cliente lector
-          // (el relay guarda/difunde y sirve por #p/#q).
-          'supported_nips': [
-            1,
-            2,
-            3,
-            4,
-            5,
-            9,
-            10,
-            11,
-            12,
-            13,
-            14,
-            15,
-            17,
-            18,
-            19,
-            21,
-            22,
-            23,
-            24,
-            25,
-            26,
-            27,
-            28,
-            29,
-            30,
-            31,
-            32,
-            33,
-            34,
-            35,
-            36,
-            37,
-            38,
-            39,
-            40,
-            42,
-            43,
-            44,
-            45,
-            46,
-            47,
-            48,
-            50,
-            51,
-            52,
-            53,
-            54,
-            56,
-            57,
-            58,
-            59,
-            60,
-            61,
-            62,
-            64,
-            67,
-            68,
-            69,
-            70,
-            71,
-            72,
-            73,
-            75,
-            77,
-            78,
-            82,
-            84,
-            85,
-            86,
-            87,
-            88,
-            89,
-            90,
-            92,
-            94,
-            98,
-            99
-          ],
-          'supported_nip_extensions': [
-            '5A',
-            '7D',
-            'A0',
-            'A3',
-            'A4',
-            'B0',
-            'C0',
-            'C7',
-            'CC',
-            'CD',
-            'F4'
-          ],
+          // NIP-11: la lista vive en nips_soportados.dart
+          // (extensiones con letra aparte; 19/21/27/44 son
+          // librerías del proyecto; 65/66 se sirven siempre y
+          // la publicación propia solo con auto_push = true).
+          'supported_nips': nipsSoportados,
+          'supported_nip_extensions': extensionesNipSoportadas,
           'limitation': {
             'max_message_length': sesion.config.maxMensaje,
             'max_subscriptions': sesion.config.maxSuscripciones,
@@ -258,13 +174,11 @@ class RelayNostr {
           if (identidad != null) 'self': identidad!.publica,
           // Icono/banner/contacto: NIP-86 en runtime pisa al
           // TOML; sin ninguno de los dos, no se declara.
-          if ((sesion.gestion.info('icon') ?? sesion.config.iconoUrl) !=
-              null)
+          if ((sesion.gestion.info('icon') ?? sesion.config.iconoUrl) != null)
             'icon': sesion.gestion.info('icon') ?? sesion.config.iconoUrl,
           if (sesion.config.bannerUrl != null)
             'banner': sesion.config.bannerUrl,
-          if (sesion.config.contacto != null)
-            'contact': sesion.config.contacto,
+          if (sesion.config.contacto != null) 'contact': sesion.config.contacto,
           'software': sesion.config.software,
           'version': sesion.config.version,
         }));

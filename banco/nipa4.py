@@ -96,8 +96,8 @@ def main():
         info = info11(url)
         print(f"  extensiones: {info['supported_nip_extensions']}")
         assert "A4" in info["supported_nip_extensions"]
-        assert 65 not in info["supported_nips"]
-        assert 66 not in info["supported_nips"]
+        assert 65 in info["supported_nips"]
+        assert 66 in info["supported_nips"]
 
         for c in (ana, beto, carla, lector):
             c.cerrar()

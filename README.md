@@ -123,6 +123,20 @@ Relay Nostr mínimo pero real en Dart:
 - **NIP-62** (vanish kind 62: `ALL_RELAYS` o URL propia borra todo lo
   del autor hasta su `created_at` + gift wraps 1059 dirigidos, con
   tumba anti-rebroadcast)
+- **NIP-65** (lista de relays kind 10002 reemplazable: tags
+  `r` URL ws(s) sin repetir con marcador `read`/`write`
+  opcional —sin marcador, ambos— y content vacío; forma
+  inválida se rechaza y no pisa la válida. Servir/validar
+  siempre; la publicación de la lista propia del relay
+  hacia afuera solo con `[publicacion] auto_push = true`)
+- **NIP-66** (monitoreo: descubrimiento 30166 direccionable
+  con `d` = URL del relay o pubkey hex64, `rtt-open/read/
+  write` en ms, `n` clearnet/tor/i2p/loki, `T` tipo, `N`
+  NIPs, `R` requisitos con `!` para falsos, `t`/`k`/`g`/`l`,
+  content vacío o JSON NIP-11; anuncio de monitor 10166 con
+  `frequency`, `timeout` por chequeo, `c` en minúscula y
+  `g`; forma inválida se rechaza. El auto-monitoreo propio
+  solo se publica con `auto_push = true`)
 - **NIP-67** (pista EOSE `finish`/`more`/`auth`,
   con `AUTH` antes del EOSE si hay 1059 ocultos)
 - **NIP-43** (acceso:
@@ -172,7 +186,7 @@ Relay Nostr mínimo pero real en Dart:
   curation/mute 30029/kind-mute 30007 con `d`=kind/starter
   packs 39089; ítems públicos validados por kind, privados
   cifrados en `content` —en texto plano se rechaza—; kind
-  10002 es NIP-65 y queda fuera por orden de Emanuel)
+  10002 es NIP-65 y lo valida `lib/lista_relays.dart`)
 - **NIP-56** (reportes kind 1984: `p` obligatorio + tipo
   nudity/malware/profanity/illegal/spam/impersonation/other como
   3.er elemento de `e`/`p`/`x`, blob `x` exige su `e` y admite
@@ -609,7 +623,7 @@ Relay Nostr mínimo pero real en Dart:
   `q` NIP-18 y expiración NIP-40 recomendada—, público sin
   expectativa de privacidad y distinto del rumor kind 14
   de NIP-17; a qué relays mandarlo es ruteo del cliente
-  (NIP-65, fuera por orden de Emanuel), acá se valida la
+  (NIP-65), acá se valida la
   forma, se guarda y se sirve por `#p`; se declara en
   `supported_nip_extensions`, forma inválida se rechaza y
   no se guarda)
@@ -1319,6 +1333,17 @@ aviso al arrancar y defaults, nunca crash.
   espera el upgrade se rechaza 429 con `Retry-After`. Una
   desconexión normal no enfría: el honesto reconecta al
   instante. Default 0 (desactivado); el ejemplo muestra 5.
+- `[publicacion]`: publicación propia NIP-65/66 hacia
+  afuera. `auto_push = false` (**default**) = 65/66 de
+  publicación propia **apagados**: el relay no publica nada
+  afuera, cero conexiones salientes. `auto_push = true` los
+  enciende: firma con su identidad su lista 10002, su
+  auto-monitoreo 30166 y su anuncio 10166, y los manda por
+  WebSocket a los `relays` semilla al arrancar y cada
+  `intervalo_segundos`. Encenderlo publica la identidad y
+  la URL del relay (`[servidor] url`, obligatoria para
+  publicar; sin URL o sin semillas no publica y avisa) en
+  esas semillas.
 
 Prueba de fuerza del límite por IP (`banco/bench_max_ip.py`,
 `max_conexiones_por_ip = 10` en el TOML, 20 conexiones WS
@@ -1614,6 +1639,16 @@ dart test
   cita `a` por `#a`, bordes 30000/39999 reemplazan y 40000
   regular guarda todo, borrado por coordenada con tumba),
   declara 33.
+- `test/nip65_test.dart` / `banco/nip65.py`: lista de relays
+  NIP-65 (10002 de la spec en vivo, reemplazo, otro autor,
+  `#r`, 6 rechazos Dart / 5 Python sin guardar, declara 65).
+- `test/nip66_test.dart` / `banco/nip66.py`: monitoreo
+  NIP-66 (30166 de la spec en vivo que reemplaza por `d`,
+  otro monitor, anuncio 10166, `#d`, 15 rechazos Dart / 8
+  Python sin guardar, declara 66).
+- `test/publicacion_relay_test.dart`: auto_push apagado no
+  manda nada a la semilla local; encendido llegan firmados
+  el 10002/30166/10166 propios; sin URL no publica.
 - `test/nip64_test.dart` / `banco/nip64.py`: ajedrez NIP-64
   (kind 64 con PGN en content validado por el relay como
   permite la spec: ejemplos `*`, `1. e4 *`, Fischer vs
@@ -1726,11 +1761,19 @@ dart test
   colección 37517 por `#a`/`#g`, 28 rechazos Dart / 10
   Python sin guardar ni pisar la ficha, declara CC en
   extensiones).
+- `test/nipb7_test.dart` / `banco/nipb7.py`: Blossom
+  NIP-B7 (lista 10063 de servidores en orden de
+  preferencia en vivo que reemplaza, otra de otro autor
+  convive, helpers BUD-03 hash última aparición de 64 hex
+  y URLs alternativas con extensión, 11 rechazos Dart / 7
+  Python sin guardar ni pisar la válida, declara B7 en
+  extensiones).
 - Banco completo, un test Python por NIP, de a uno y en orden:
   `python3 banco/correr_todos.py` (resumen pasa/falla, exit != 0
   si alguno falla). NIP-11 declara
-  `[1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 42, 43, 44, 45, 46, 47, 48, 50, 51, 52, 53, 54, 56, 57, 58, 59, 60, 61, 62, 64, 67, 68, 69, 70, 71, 72, 73, 75, 77, 78, 82, 84, 85, 86, 87, 88, 89, 90, 92, 94, 98, 99]` + 5A/7D/A0/A3/A4/B0/C0/C7/CC/CD/F4.
-  NIP-65/66 excluidos hasta orden expresa.
+  `[1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 42, 43, 44, 45, 46, 47, 48, 50, 51, 52, 53, 54, 56, 57, 58, 59, 60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 75, 77, 78, 82, 84, 85, 86, 87, 88, 89, 90, 92, 94, 98, 99]` + 5A/7D/A0/A3/A4/B0/B7/C0/C7/CC/CD/F4.
+  NIP-65/66 declarados; publicación propia solo con
+  `[publicacion] auto_push = true` (default apagada).
 
 ## Estructura (un archivo, una responsabilidad)
 
@@ -1745,7 +1788,7 @@ dart test
 | `lib/handlers/validadores_contenido.dart` | cadena de forma 1/4 (C7/99/15/B0/A4/A3/7D/03/5A/54/84/57/75/89/23) |
 | `lib/handlers/validadores_sociales.dart` | cadena de forma 2/4 (34/02/25/18/22/56/C0/14/32/58/38/88/64/90) |
 | `lib/handlers/validadores_multimedia.dart` | cadena de forma 3/4 (94/92/71/68/F4/59/46/04/47/28/52/53/85) |
-| `lib/handlers/validadores_listas.dart` | cadena de forma 4/4 (51/CD/39/87/60/61/69/37/78/35/72/82/73/05/24/30/36/31/26/48/A0) |
+| `lib/handlers/validadores_listas.dart` | cadena de forma 4/4 (B7/65/66/51/CD/39/87/60/61/69/37/78/35/72/82/73/05/24/30/36/31/26/48/A0) |
 | `lib/handlers/difusion_evento.dart` | difusión en vivo con portones por conexión |
 | `lib/handlers/req_handler.dart` | mensaje `REQ` |
 | `lib/handlers/close_handler.dart` | mensaje `CLOSE` |
@@ -1774,7 +1817,12 @@ dart test
 | `lib/foto.dart` | validación fotos kind 20 (NIP-68) |
 | `lib/podcast.dart` | validación podcasts 10154/54/10064/10054 (NIP-F4) |
 | `lib/comando_slash.dart` | validación comandos slash 31992/10992 + parser de invocación/alcance (NIP-CD) |
+| `lib/blossom.dart` | validación lista Blossom 10063 + hash/URLs alternativas BUD-03 (NIP-B7) |
 | `lib/geocaching.dart` | validación geocaching 37516/7516/7517/37517 + log 1111 (NIP-CC) |
+| `lib/lista_relays.dart` | validación lista de relays 10002 (NIP-65) |
+| `lib/monitoreo_relay.dart` | validación descubrimiento 30166 + anuncio 10166 (NIP-66) |
+| `lib/publicacion_relay.dart` | publicación propia 65/66 a semillas, solo con auto_push |
+| `lib/nips_soportados.dart` | lista NIP-11 declarada, un solo lugar |
 | `lib/clasificado.dart` | validación clasificados 30402/30403 (NIP-99) |
 | `lib/wiki.dart` | validación wiki 30818/818/30819 y normalización del `d` (NIP-54) |
 | `lib/destacado.dart` | validación destacados 9802, quote source/mention (NIP-84) |

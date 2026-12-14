@@ -81,8 +81,8 @@ def main():
         info = info11(url)
         print(f"  supported_nips: {info['supported_nips']}")
         assert 14 in info["supported_nips"]
-        assert 65 not in info["supported_nips"]
-        assert 66 not in info["supported_nips"]
+        assert 65 in info["supported_nips"]
+        assert 66 in info["supported_nips"]
 
         autor.cerrar(); otro.cerrar(); lector.cerrar()
         print("NIP-14 banco Python (asunto en notas): OK")

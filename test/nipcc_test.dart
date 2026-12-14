@@ -427,8 +427,8 @@ void main() {
 
     final info = await rt.info11();
     expect(info['supported_nip_extensions'], contains('CC'));
-    expect(info['supported_nips'], isNot(contains(65)));
-    expect(info['supported_nips'], isNot(contains(66)));
+    expect(info['supported_nips'], contains(65));
+    expect(info['supported_nips'], contains(66));
     print('CC: NIP-11 declara CC en extensiones, sin 65/66');
   });
 }

@@ -163,6 +163,7 @@ String? motivoContenidoExternoInvalido(Evento evento) {
       evento.kind == 38383 ||
       evento.kind == 30063 ||
       evento.kind == 3063 ||
+      evento.kind == 30166 ||
       (evento.kind >= 5000 && evento.kind <= 7000)) {
     return null;
   }

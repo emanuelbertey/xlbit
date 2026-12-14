@@ -7,6 +7,7 @@
 library;
 
 import '../aviso_contenido.dart';
+import '../blossom.dart';
 import '../borrador.dart';
 import '../cashu.dart';
 import '../comando_slash.dart';
@@ -19,7 +20,9 @@ import '../evento.dart';
 import '../geocaching.dart';
 import '../identidades_externas.dart';
 import '../identificador_dns.dart';
+import '../lista_relays.dart';
 import '../listas.dart';
+import '../monitoreo_relay.dart';
 import '../mint_ecash.dart';
 import '../nutzap.dart';
 import '../orden_p2p.dart';
@@ -33,8 +36,22 @@ import '../voz.dart';
 /// Primer motivo de rechazo de esta parte de la cadena, o
 /// null si el evento pasa todos estos validadores.
 String? motivoListasInvalido(Evento evento) {
+  // NIP-B7: lista Blossom 10063 (al menos un server http(s)
+  // base, sin repetir ni disfrazado). Va antes de NIP-51,
+  // que también conoce el 10063, para rechazar con su NIP.
+  final motivoBlossom = motivoBlossomInvalido(evento);
+  if (motivoBlossom != null) return motivoBlossom;
+  // NIP-65: lista de relays 10002 (r ws(s) sin repetir,
+  // marcador read/write opcional). Servir/validar siempre;
+  // publicar la propia solo con auto_push (publicacion_relay).
+  final motivoRelays = motivoListaRelaysInvalida(evento);
+  if (motivoRelays != null) return motivoRelays;
+  // NIP-66: descubrimiento 30166 (d URL/pubkey, rtt/n/T/N/R/
+  // t/k/g) y anuncio de monitor 10166 (frequency/timeout/c/g).
+  final motivoMonitoreo = motivoMonitoreoRelayInvalido(evento);
+  if (motivoMonitoreo != null) return motivoMonitoreo;
   // NIP-51: lista/set bien formado (ítems por kind, d en sets,
-  // privados cifrados; kind 10002 es NIP-65 y no se toca acá).
+  // privados cifrados; kind 10002 es NIP-65, validado arriba).
   final motivoLista = motivoListaInvalida(evento);
   if (motivoLista != null) return motivoLista;
   // NIP-CD: definición slash 31992 (command/title/description,

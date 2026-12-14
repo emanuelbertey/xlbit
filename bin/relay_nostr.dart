@@ -70,6 +70,10 @@ Future<void> main(List<String> args) async {
   // Solo la pública; la privada jamás se imprime.
   stdout.writeln('identidad del relay: ${identidad.publica}');
   stdout.writeln('npub: ${identidad.npub}');
+  stdout.writeln('publicación propia NIP-65/66: '
+      '${config.autoPush ? 'ENCENDIDA (auto_push=true) hacia '
+          '${config.relaysPublicacion.join(', ')}' : 'apagada '
+          '(auto_push=false)'}');
   await ProcessSignal.sigint.watch().first;
   await relay.detener();
   almacen.cerrar();

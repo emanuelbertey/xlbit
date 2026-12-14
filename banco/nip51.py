@@ -108,7 +108,7 @@ def main():
         info = info11(url)
         print(f"  supported_nips: {info['supported_nips']}")
         assert 51 in info["supported_nips"], info
-        assert 65 not in info["supported_nips"], info
+        assert 65 in info["supported_nips"], info
 
         for c in (ana, beto, lector):
             c.cerrar()

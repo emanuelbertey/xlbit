@@ -163,8 +163,8 @@ def main():
         info = info11(url)
         print(f"  supported_nips: {info['supported_nips']}")
         assert 27 in info["supported_nips"]
-        assert 65 not in info["supported_nips"]
-        assert 66 not in info["supported_nips"]
+        assert 65 in info["supported_nips"]
+        assert 66 in info["supported_nips"]
 
         autor.cerrar(); mencionado.cerrar(); lector.cerrar()
         print("NIP-27 banco Python (referencias en texto): OK")

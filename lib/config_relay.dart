@@ -53,6 +53,9 @@ class ConfigRelay {
     this.rafagaMensajes = 60,
     this.mensajesPorSegundo = 20,
     this.reconexionEsperaSegundos = 0,
+    this.autoPush = false,
+    this.relaysPublicacion = const [],
+    this.intervaloPublicacionSegundos = 3600,
   });
 
   // [servidor] — identidad declarada en NIP-11. El nombre es el
@@ -111,6 +114,15 @@ class ConfigRelay {
   /// Default 0 = desactivado (relay.ejemplo.toml muestra 5).
   final int reconexionEsperaSegundos;
 
+  // [publicacion] — publicación propia NIP-65/66 hacia afuera
+  // (orden de Emanuel 2026-12-14). autoPush=false (default):
+  // 65/66 de publicación propia APAGADOS, el relay no publica
+  // nada afuera. true: firma su 10002/30166/10166 y los manda
+  // a relaysPublicacion cada intervaloPublicacionSegundos.
+  final bool autoPush;
+  final List<String> relaysPublicacion;
+  final int intervaloPublicacionSegundos;
+
   static const _mb = 1024 * 1024;
   int get bytesFirmas => cacheVerificacionMb * _mb ~/ 2;
   int get bytesTokens => cacheVerificacionMb * _mb ~/ 4;
@@ -158,6 +170,9 @@ class ConfigRelay {
     int? rafagaMensajes,
     int? mensajesPorSegundo,
     int? reconexionEsperaSegundos,
+    bool? autoPush,
+    List<String>? relaysPublicacion,
+    int? intervaloPublicacionSegundos,
   }) =>
       ConfigRelay(
         nombre: nombre ?? this.nombre,
@@ -190,6 +205,10 @@ class ConfigRelay {
         mensajesPorSegundo: mensajesPorSegundo ?? this.mensajesPorSegundo,
         reconexionEsperaSegundos:
             reconexionEsperaSegundos ?? this.reconexionEsperaSegundos,
+        autoPush: autoPush ?? this.autoPush,
+        relaysPublicacion: relaysPublicacion ?? this.relaysPublicacion,
+        intervaloPublicacionSegundos: intervaloPublicacionSegundos ??
+            this.intervaloPublicacionSegundos,
       );
 
   /// Config del proceso (archivo + entorno), cargada una vez.
@@ -261,6 +280,40 @@ class ConfigRelay {
       return v as String;
     }
 
+    bool booleano(String seccion, String clave, bool actual) {
+      final v = tabla[seccion]?[clave];
+      if (v == null) return actual;
+      if (v is! bool) {
+        avisos.add('[$seccion] $clave=$v inválido (true/false); '
+            'uso $actual');
+        return actual;
+      }
+      return v;
+    }
+
+    List<String> relaysSemilla() {
+      final v = tabla['publicacion']?['relays'];
+      if (v == null) return c.relaysPublicacion;
+      if (v is! List) {
+        avisos.add('[publicacion] relays inválido (lista de '
+            'strings); lo ignoro');
+        return c.relaysPublicacion;
+      }
+      final sanos = <String>[];
+      for (final r in v.whereType<String>()) {
+        final uri = Uri.tryParse(r);
+        if (uri != null &&
+            (uri.scheme == 'ws' || uri.scheme == 'wss') &&
+            uri.host.isNotEmpty) {
+          if (!sanos.contains(r)) sanos.add(r);
+        } else {
+          avisos.add('[publicacion] relay semilla "$r" no es URL '
+              'ws(s); lo ignoro');
+        }
+      }
+      return sanos;
+    }
+
     final adminsCrudos = tabla['servidor']?['admins'];
     c = c.copiar(
       nombre: texto('servidor', 'nombre', c.nombre),
@@ -310,6 +363,11 @@ class ConfigRelay {
           min: 1),
       reconexionEsperaSegundos: entero('limites',
           'reconexion_espera_segundos', c.reconexionEsperaSegundos),
+      autoPush: booleano('publicacion', 'auto_push', c.autoPush),
+      relaysPublicacion: relaysSemilla(),
+      intervaloPublicacionSegundos: entero('publicacion',
+          'intervalo_segundos', c.intervaloPublicacionSegundos,
+          min: 1),
     );
     const conocidas = {
       'servidor': {
@@ -327,6 +385,7 @@ class ConfigRelay {
         'max_conexiones', 'rafaga_mensajes', 'mensajes_por_segundo',
         'reconexion_espera_segundos'
       },
+      'publicacion': {'auto_push', 'relays', 'intervalo_segundos'},
     };
     tabla.forEach((seccion, claves) {
       for (final clave in claves.keys) {
@@ -371,6 +430,16 @@ class ConfigRelay {
     }
 
     final colaBytes = enteroEnv('RELAY_COLA_SALIDA_BYTES');
+    final autoPushEnv = switch (env['RELAY_AUTO_PUSH']) {
+      null => null,
+      'true' || '1' => true,
+      'false' || '0' => false,
+      final otro => () {
+          avisos.add('RELAY_AUTO_PUSH="$otro" no es true/false; '
+              'lo ignoro');
+          return null;
+        }(),
+    };
     return c.copiar(
       urlPublica: env['RELAY_URL'] ?? c.urlPublica,
       admins: env.containsKey('RELAY_ADMINS')
@@ -383,6 +452,16 @@ class ConfigRelay {
       colaSalidaMb: colaBytes == null
           ? c.colaSalidaMb
           : (colaBytes / _mb).ceil().clamp(1, 65536),
+      autoPush: autoPushEnv ?? c.autoPush,
+      relaysPublicacion: env.containsKey('RELAY_PUBLICACION_RELAYS')
+          ? env['RELAY_PUBLICACION_RELAYS']!
+              .split(',')
+              .where((r) => r.isNotEmpty)
+              .toList()
+          : c.relaysPublicacion,
+      intervaloPublicacionSegundos:
+          enteroEnv('RELAY_PUBLICACION_INTERVALO') ??
+              c.intervaloPublicacionSegundos,
     );
   }
 }

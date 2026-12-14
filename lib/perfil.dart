@@ -94,6 +94,7 @@ String? motivoPerfilInvalido(Evento evento) {
       }
     }
     if (t[0] == 'r' &&
+        evento.kind != 10002 &&
         evento.kind != 10067 &&
         evento.kind != 37516 &&
         evento.kind != 30315 &&

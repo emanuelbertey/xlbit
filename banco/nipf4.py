@@ -128,8 +128,8 @@ def main():
         print(f"  supported_nip_extensions: "
               f"{info['supported_nip_extensions']}")
         assert "F4" in info["supported_nip_extensions"]
-        assert 65 not in info["supported_nips"]
-        assert 66 not in info["supported_nips"]
+        assert 65 in info["supported_nips"]
+        assert 66 in info["supported_nips"]
 
         for c in (podcast, autora, editor, oyente, lector):
             c.cerrar()

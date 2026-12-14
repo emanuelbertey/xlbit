@@ -125,8 +125,8 @@ def main():
         info = info11(url)
         print(f"  supported_nips: {info['supported_nips']}")
         assert 15 in info["supported_nips"]
-        assert 65 not in info["supported_nips"]
-        assert 66 not in info["supported_nips"]
+        assert 65 in info["supported_nips"]
+        assert 66 in info["supported_nips"]
 
         comerciante.cerrar(); cliente.cerrar(); lector.cerrar()
         print("NIP-15 banco Python (mercado): OK")

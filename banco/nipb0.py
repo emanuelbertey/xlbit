@@ -113,8 +113,8 @@ def main():
         info = info11(url)
         print(f"  extensiones: {info['supported_nip_extensions']}")
         assert "B0" in info["supported_nip_extensions"]
-        assert 65 not in info["supported_nips"]
-        assert 66 not in info["supported_nips"]
+        assert 65 in info["supported_nips"]
+        assert 66 in info["supported_nips"]
 
         ana.cerrar(); beto.cerrar(); lector.cerrar()
         print("NIP-B0 banco Python (marcadores web): OK")

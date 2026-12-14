@@ -57,3 +57,17 @@ mensajes_por_segundo = 20       # rate limit por conexión: sostenido
 # Retry-After. Una desconexión normal NO enfría: el cliente
 # honesto reconecta al instante. 0 = desactivado.
 reconexion_espera_segundos = 5
+
+[publicacion]
+# Publicación propia NIP-65/66 hacia afuera. Con
+# auto_push = false (default) está APAGADA: el relay no
+# publica nada afuera, cero conexiones salientes. Con true
+# se enciende: firma con su identidad su lista 10002, su
+# auto-monitoreo 30166 y su anuncio 10166, y los manda a los
+# relays semilla de abajo al arrancar y cada intervalo.
+# Encenderlo publica la identidad y la URL del relay
+# ([servidor] url, obligatoria para publicar) en esas
+# semillas: que lo vea el mundo es decisión tuya.
+auto_push = false
+relays = ["wss://relay.ejemplo.com"]
+intervalo_segundos = 3600

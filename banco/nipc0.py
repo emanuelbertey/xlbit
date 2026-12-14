@@ -95,8 +95,8 @@ def main():
         print(f"  supported_nip_extensions: "
               f"{info['supported_nip_extensions']}")
         assert "C0" in info["supported_nip_extensions"]
-        assert 65 not in info["supported_nips"]
-        assert 66 not in info["supported_nips"]
+        assert 65 in info["supported_nips"]
+        assert 66 in info["supported_nips"]
 
         dev.cerrar(); lector.cerrar()
         print("NIP-C0 banco Python (fragmentos de código): OK")

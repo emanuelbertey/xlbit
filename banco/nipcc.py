@@ -173,8 +173,8 @@ def main():
         print(f"  supported_nip_extensions: "
               f"{info['supported_nip_extensions']}")
         assert "CC" in info["supported_nip_extensions"]
-        assert 65 not in info["supported_nips"]
-        assert 66 not in info["supported_nips"]
+        assert 65 in info["supported_nips"]
+        assert 66 in info["supported_nips"]
 
         for c in (duenio, buscadora, otro, lector, verificacion):
             c.cerrar()

@@ -249,7 +249,7 @@ void main() {
     print('supported_nips: ${info['supported_nips']} '
         'extensiones: ${info['supported_nip_extensions']}');
     expect(info['supported_nip_extensions'], contains('C0'));
-    expect(info['supported_nips'], isNot(contains(65)));
-    expect(info['supported_nips'], isNot(contains(66)));
+    expect(info['supported_nips'], contains(65));
+    expect(info['supported_nips'], contains(66));
   });
 }
