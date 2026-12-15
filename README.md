@@ -1450,7 +1450,13 @@ aviso al arrancar y defaults, nunca crash.
   `duckdns_intervalo_minutos` (default 30). `upnp = true` pide
   al router abrir el puerto del relay (UPnP/NAT-PMP/NAT-PCP,
   paquete `port_forwarder`) y lo cierra al salir limpio; si el
-  router no soporta, avisa y el relay anda igual. Con
+  router no soporta, avisa y el relay anda igual. Si el router
+  se apaga y vuelve o se pierde y recupera el wifi, el mapeo
+  se re-pide solo sin reiniciar el relay (chequeo de IP local
+  cada 15 s, refresco del mapeo cada 5 min por si el router
+  reinició con la misma IP, reintento cada 1 min si el router
+  todavía está arrancando; un mapeo de otra máquina nunca se
+  toca). Con
   subdominio y sin `[servidor] url`, la URL pública queda
   `ws://<subdominio>.duckdns.org:<puerto>`: sin TLS es `ws://`
   y algunos clientes web exigen `wss://`. Con

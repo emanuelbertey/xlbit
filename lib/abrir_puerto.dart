@@ -22,10 +22,22 @@ export 'consulta_mapeo.dart' show ConsultarMapeo, MapeoPuerto;
 /// que amerita caer a otro puerto (443 -> 8443).
 enum ResultadoAbrirPuerto { abierto, conflicto, fallo }
 
+/// Resultado de re-pedir todos los mapeos (vigilante de red):
+/// `fallo` amerita reintento con espera (router arrancando),
+/// `conflicto` no: el puerto es de otra máquina y no se toca
+/// hasta el próximo refresco o cambio de red.
+enum ResultadoReapertura { ok, conflicto, fallo }
+
 /// Abre/cierra el puerto TCP del relay en el router.
 abstract interface class AbridorPuerto {
   /// Intenta abrir [puerto] en el router.
   Future<ResultadoAbrirPuerto> abrir(int puerto);
+
+  /// Olvida el gateway descubierto: tras un reinicio del
+  /// router o un cambio de IP local, el cacheado puede
+  /// apuntar a la dirección vieja. El próximo [abrir]
+  /// re-descubre.
+  void olvidarDescubrimiento();
 
   /// Cierra lo abierto por [abrir] (salida limpia).
   Future<void> cerrar();
@@ -137,6 +149,11 @@ class AbridorPuertoRouter implements AbridorPuerto {
   }
 
   @override
+  void olvidarDescubrimiento() {
+    _gateway = null;
+  }
+
+  @override
   Future<void> cerrar() async {
     final gateway = _gateway;
     final puertos = [..._puertosAbiertos];
@@ -155,8 +172,10 @@ class AbridorPuertoRouter implements AbridorPuerto {
   }
 }
 
-/// Coordinador chico: abre al arrancar si está activado y
-/// cierra al salir; un fallo jamás tumba el relay.
+/// Coordinador chico: abre al arrancar si está activado,
+/// re-pide los mismos puertos cuando el vigilante de red lo
+/// pide (reconexión, cambio de IP, refresco) y cierra al
+/// salir; un fallo jamás tumba el relay.
 class PuertoRouter {
   PuertoRouter(this._abridor, {required this.activado, this.avisar});
 
@@ -164,25 +183,54 @@ class PuertoRouter {
   final bool activado;
   final void Function(String mensaje)? avisar;
   final _abiertos = <int>[];
+  List<int> _deseados = const [];
 
-  /// Abre cada puerto de [puertos] (p. ej. 443+80 para Caddy
-  /// wss, o el del relay para ws:// directo).
+  /// Abre cada puerto de [puertos] (p. ej. 8443 para Caddy
+  /// wss, o el del relay para ws:// directo) y los recuerda
+  /// para re-pedirlos si la red vuelve. Solo esos puertos:
+  /// ningún otro mapeo del router se toca.
   Future<void> iniciar(List<int> puertos) async {
     if (!activado) return;
-    for (final puerto in puertos) {
+    _deseados = List.of(puertos);
+    await _abrirTodos();
+  }
+
+  /// Re-pide los puertos de [iniciar] re-descubriendo el
+  /// gateway (el router pudo reiniciar o cambiar la IP).
+  /// Idempotente: si el mapeo sigue siendo nuestro, queda
+  /// como está; si se perdió, se vuelve a abrir; si pasó a
+  /// otra máquina, conflicto y no se toca.
+  Future<ResultadoReapertura> reabrir() async {
+    if (!activado || _deseados.isEmpty) return ResultadoReapertura.ok;
+    _abridor.olvidarDescubrimiento();
+    return _abrirTodos();
+  }
+
+  Future<ResultadoReapertura> _abrirTodos() async {
+    var resultado = ResultadoReapertura.ok;
+    for (final puerto in _deseados) {
       try {
-        if (await _abridor.abrir(puerto) ==
-            ResultadoAbrirPuerto.abierto) {
-          _abiertos.add(puerto);
+        switch (await _abridor.abrir(puerto)) {
+          case ResultadoAbrirPuerto.abierto:
+            if (!_abiertos.contains(puerto)) _abiertos.add(puerto);
+          case ResultadoAbrirPuerto.conflicto:
+            if (resultado == ResultadoReapertura.ok) {
+              resultado = ResultadoReapertura.conflicto;
+            }
+          case ResultadoAbrirPuerto.fallo:
+            resultado = ResultadoReapertura.fallo;
         }
       } catch (e) {
         avisar?.call('UPnP: error inesperado abriendo el puerto '
             '$puerto ($e); el relay anda igual');
+        resultado = ResultadoReapertura.fallo;
       }
     }
+    return resultado;
   }
 
   Future<void> detener() async {
+    _deseados = const [];
     if (_abiertos.isEmpty) return;
     _abiertos.clear();
     try {

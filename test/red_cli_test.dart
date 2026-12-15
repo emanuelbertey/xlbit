@@ -81,6 +81,9 @@ class _AbridorMock implements AbridorPuerto {
   }
 
   @override
+  void olvidarDescubrimiento() => eventos.add('olvidar');
+
+  @override
   Future<void> cerrar() async => eventos.add('cerrar');
 }
 

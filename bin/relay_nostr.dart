@@ -9,6 +9,7 @@ import 'package:relay_nostr/config_casa.dart';
 import 'package:relay_nostr/duckdns.dart';
 import 'package:relay_nostr/pausa_cli.dart';
 import 'package:relay_nostr/puerto_wss.dart';
+import 'package:relay_nostr/vigilante_red.dart';
 
 /// Uso: relay_nostr [puerto] [ruta_sqlite] [ruta_identidad]
 ///      [--sin-pausa]
@@ -199,29 +200,43 @@ Future<void> _correr(List<String> args) async {
       c.reiniciar().ignore();
     }
   });
-  // UPnP: el puerto wss ya se pidió arriba (con caída a
-  // 8443 si había conflicto); con Caddy andando falta el 80
-  // solo si el certificado es HTTP-01 (con DNS-01 no hace
-  // falta), sin Caddy el puerto del relay para ws://.
+  // UPnP: con Caddy andando, el puerto wss (ya pedido arriba
+  // con caída a 8443 si había conflicto; re-pedirlo es
+  // idempotente) y el 80 solo si el certificado es HTTP-01
+  // (con DNS-01 no hace falta); sin Caddy, el puerto del
+  // relay para ws://. Solo esos puertos se tocan.
   final puertoRouter = PuertoRouter(
     abridor,
     activado: casa.upnp,
     avisar: stdout.writeln,
   );
-  await puertoRouter.iniciar(caddyAndando
-      ? puertosParaAbrir(
-              caddyAndando: true,
-              puertoRelay: puerto,
-              puertoWss: casa.wssPuerto,
-              certificadoDns01: certificadoListo)
-          .skip(1)
-          .toList()
-      : puertosParaAbrir(
-          caddyAndando: false,
-          puertoRelay: puerto,
-          puertoWss: casa.wssPuerto));
+  await puertoRouter.iniciar(puertosParaAbrir(
+      caddyAndando: caddyAndando,
+      puertoRelay: puerto,
+      puertoWss: casa.wssPuerto,
+      certificadoDns01: certificadoListo));
+  // Vigilante de red: si el router se apaga y vuelve, o se
+  // pierde y recupera el wifi, re-pide el mapeo UPnP solo
+  // (y refresca DuckDNS, que la IP pública pudo cambiar),
+  // sin reiniciar el relay. Chequeo de IP local cada 15 s y
+  // refresco del mapeo cada 5 min por si el router reinició
+  // con la misma IP y perdió el mapeo.
+  VigilanteRed? vigilante;
+  if (casa.upnp) {
+    vigilante = VigilanteRed(
+      avisar: stdout.writeln,
+      reabrir: (motivo) async {
+        if (motivo != MotivoReapertura.refresco) {
+          duckdns?.actualizar().ignore();
+        }
+        return puertoRouter.reabrir();
+      },
+    );
+    await vigilante.iniciar();
+  }
   stdout.writeln('Ctrl+C para detener.');
   await ProcessSignal.sigint.watch().first;
+  vigilante?.detener();
   duckdns?.detener();
   certificado?.detener();
   await puertoRouter.detener();

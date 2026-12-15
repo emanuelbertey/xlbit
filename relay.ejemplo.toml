@@ -87,7 +87,10 @@ config_cli = false
 # Correr en casa sin tocar el router a mano:
 # - upnp = true pide al router abrir el puerto del relay
 #   (UPnP/NAT-PMP/NAT-PCP); al salir limpio lo cierra. Si el
-#   router no soporta, avisa y el relay anda igual.
+#   router no soporta, avisa y el relay anda igual. Si el
+#   router se apaga y vuelve o se pierde y recupera el wifi,
+#   el mapeo se re-pide solo (refresco cada 5 min); un mapeo
+#   de otra máquina nunca se toca.
 # - DuckDNS mantiene tu dirección apuntando a tu IP pública:
 #   se actualiza al arrancar y cada duckdns_intervalo_minutos.
 #   El token es SECRETO: queda en tu relay.toml local (fuera
