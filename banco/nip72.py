@@ -8,7 +8,7 @@ direccionable sin embebido y cross-post a dos comunidades,
 filtros #a/#e. Rechazos sin guardar: definición sin d,
 moderador con marca admin, relay http, aprobación sin a
 de comunidad, sin post, content vacío con e, embebido de
-otro id o protegido. NIP-11 declara 72 (no 65/66).
+otro id o protegido. NIP-11 declara 72 (con 65/66 declarados).
 
 Uso: python3 banco/nip72.py
 """
@@ -150,7 +150,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 72 in nips and 65 not in nips and 66 not in nips
+        assert 72 in nips and 65 in nips and 66 in nips
 
         for c in (duena, mod, ana, beto, lector):
             c.cerrar()

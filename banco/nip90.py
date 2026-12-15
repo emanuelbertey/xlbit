@@ -10,7 +10,7 @@ tipo o tipo malo, output no MIME, bid decimal, relays no
 ws, content sin cifrar, cifrado con i en claro, resultado
 sin e, request kind que no es +1000, amount cero, feedback
 status desconocido y payment-required sin amount. NIP-11
-declara 90 (no 65/66).
+declara 90 (con 65/66 declarados).
 
 Uso: python3 banco/nip90.py
 """
@@ -145,7 +145,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 90 in nips and 65 not in nips and 66 not in nips
+        assert 90 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

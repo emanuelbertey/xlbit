@@ -5,7 +5,7 @@ Caro escriben 42 (raíz y reply con mención p) y se consultan
 por #e del canal; Ana oculta 43 y silencia 44, filtros #e/#p.
 Rechazos: 40 sin JSON/name, picture no http, 41 sin e, 42 sin
 root/reply=canal, 43 sin e, 44 dos p. NIP-11 declara 28
-(no 65/66).
+(con 65/66 declarados).
 
 Uso: python3 banco/nip28.py
 """
@@ -98,7 +98,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 28 in nips and 65 not in nips and 66 not in nips
+        assert 28 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, caro, lector):
             c.cerrar()

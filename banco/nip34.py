@@ -5,7 +5,7 @@ PR 1618 + actualización 1619, issue 1621 con etiqueta libre,
 estado aplicado 1631 y cerrado 1632, lista grasp 10317, en
 vivo y por REQ (#a/#d/#r/#e); edición del anuncio reemplaza
 por autor+d. Rechazos sin guardar por kind. NIP-11 declara
-34 (no 65/66).
+34 (con 65/66 declarados).
 
 Uso: python3 banco/nip34.py
 """
@@ -206,7 +206,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 34 in nips and 65 not in nips and 66 not in nips
+        assert 34 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

@@ -6,7 +6,7 @@ calendario 31924 que los colecciona por #a; Beto pide entrar
 al calendario con un a a 31924; RSVP 31925 accepted/declined
 por #a. Rechazos: fecha irreal, end no posterior, sin D, D
 fuera de tramo, a a kind equivocado, status roto, p de RSVP
-que no es el autor. NIP-11 declara 52 (no 65/66).
+que no es el autor. NIP-11 declara 52 (con 65/66 declarados).
 
 Uso: python3 banco/nip52.py
 """
@@ -155,7 +155,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 52 in nips and 65 not in nips and 66 not in nips
+        assert 52 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, caro, lector):
             c.cerrar()

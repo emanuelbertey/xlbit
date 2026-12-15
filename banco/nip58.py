@@ -5,7 +5,7 @@ Ana define la insignia bravery (30009), premia a Beto y Carla
 perfil 10008 (par a/e + referencia a su set 30008). Filtros
 #a/#p/#d devuelven lo guardado. Rechazos: 30009 sin d, premio
 de otro emisor, premio sin p, perfil con a sin e. NIP-11
-declara 58 (no 65/66).
+declara 58 (con 65/66 declarados).
 
 Uso: python3 banco/nip58.py
 """
@@ -104,7 +104,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 58 in nips and 65 not in nips and 66 not in nips
+        assert 58 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, carla, lector):
             c.cerrar()

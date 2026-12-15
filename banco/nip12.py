@@ -6,7 +6,7 @@ lector consulta por #x/#g/#Z/#t con OR entre valores y AND
 entre letras, valor exacto sensible a mayúsculas, lista vacía
 sin resultados y COUNT con la misma semántica. Un filtro
 #tema/#1 se rechaza con CLOSED unsupported. En vivo solo llega
-lo que cumple todas las letras. NIP-11 declara 12 (no 65/66).
+lo que cumple todas las letras. NIP-11 declara 12 (con 65/66 declarados).
 
 Uso: python3 banco/nip12.py
 """
@@ -92,7 +92,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 12 in nips and 65 not in nips and 66 not in nips
+        assert 12 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

@@ -5,7 +5,7 @@ el perfil de Ana (p con tipo + L/l) y un blob (x+e+server). Un
 moderador suscrito a #p de Ana los recibe en vivo; filtros #e/#x
 devuelven lo guardado; la nota reportada sigue servida (sin
 moderación automática). Rechazos: sin p, sin tipo, tipo
-inventado, x sin e. NIP-11 declara 56 (no 65/66).
+inventado, x sin e. NIP-11 declara 56 (con 65/66 declarados).
 
 Uso: python3 banco/nip56.py
 """
@@ -86,7 +86,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 56 in nips and 65 not in nips and 66 not in nips
+        assert 56 in nips and 65 in nips and 66 in nips
 
         ana.cerrar(); beto.cerrar(); mod.cerrar()
         print("NIP-56 banco Python (reportes kind 1984): OK")

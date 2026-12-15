@@ -5,7 +5,7 @@ hint y a varios con expiración NIP-40, en vivo, REQ #p
 por destinatario, cita q a una nota y reacción kind 7
 con k=24. Rechazos sin guardar: content vacío, sin p,
 p repetido, hint https, tag e (sin hilos). NIP-11
-declara A4 en extensiones (no 65/66).
+declara A4 en extensiones (con 65/66 declarados).
 
 Uso: python3 banco/nipa4.py
 """

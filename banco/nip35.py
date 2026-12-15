@@ -8,7 +8,7 @@ comenta kind 2004 con e root y Ana responde root+reply.
 Rechazos: sin title/x/file, x no SHA-1, file tamaño roto o
 path con .., tracker roto, categoría con espacios, i de
 catálogo roto, comentario sin e o reply sin root. NIP-11
-declara 35 (no 65/66).
+declara 35 (con 65/66 declarados).
 
 Uso: python3 banco/nip35.py
 """
@@ -125,7 +125,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 35 in nips and 65 not in nips and 66 not in nips
+        assert 35 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

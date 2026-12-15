@@ -9,7 +9,7 @@ que no parsea entra como nota común. Rechazos sin guardar:
 31992 sin d, command con /, sin description, arg enum sin
 opciones, required tras optional, alcance kind roto y
 desconocido; 10992 a otro kind e instalado repetido.
-NIP-11 declara CD en extensiones (no 65/66).
+NIP-11 declara CD en extensiones (con 65/66 declarados).
 
 Uso: python3 banco/nipcd.py
 """

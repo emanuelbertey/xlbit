@@ -7,7 +7,7 @@ otro autor que convive y lista vaciada con un 10133 sin
 payto. Rechazos sin guardar ni pisar la válida: tipo en
 mayúscula, dirección con espacios, tag incompleto, par
 repetido y payto mal formado en una nota. NIP-11 declara
-A3 en extensiones (no 65/66).
+A3 en extensiones (con 65/66 declarados).
 
 Uso: python3 banco/nipa3.py
 """

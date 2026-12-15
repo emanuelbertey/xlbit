@@ -10,7 +10,7 @@ ficha sin name, plataforma desconocida, release con d
 que no es i@version, asset zip genérico, Android sin
 version_code, APK sin hash, set con a que no es ficha,
 prueba vencida, catálogo http y privados en texto plano.
-NIP-11 declara 82 (no 65/66).
+NIP-11 declara 82 (con 65/66 declarados).
 
 Uso: python3 banco/nip82.py
 """
@@ -179,7 +179,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 82 in nips and 65 not in nips and 66 not in nips
+        assert 82 in nips and 65 in nips and 66 in nips
 
         for c in (dev, usuaria, lector):
             c.cerrar()

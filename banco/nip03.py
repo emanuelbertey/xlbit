@@ -7,7 +7,7 @@ en vivo, se sirve por #e/#k; con pendiente además de
 Bitcoin también entra (SHOULD). Rechazos sin guardar:
 sin e/k, digest de otro evento, solo pendiente, base64
 que no es .ots, árbol truncado. NIP-11 declara 3
-(no 65/66).
+(con 65/66 declarados).
 
 Uso: python3 banco/nip03.py
 """

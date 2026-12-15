@@ -6,7 +6,7 @@ y confirmación 1022; edición del producto reemplaza.
 Rechazos sin guardar: d != id, puesto sin zonas, precio
 negativo, quantity fraccionaria, merchant no hex64,
 subasta sin starting_bid, oferta monto no entero,
-confirmación status inventado. NIP-11 declara 15 (no 65/66).
+confirmación status inventado. NIP-11 declara 15 (con 65/66 declarados).
 
 Uso: python3 banco/nip15.py
 """

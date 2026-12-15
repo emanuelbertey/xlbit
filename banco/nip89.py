@@ -11,7 +11,7 @@ spec: REQ 31989 #d=[31337] y REQ 31990 #k=[31337]/[30023].
 Rechazos: d no-kind en 31989, a que no apunta a 31990, a
 repetido, ficha sin k, k repetido/roto, web no-http, entidad
 rota, latest que no es 35128, content no-JSON, client roto.
-NIP-11 declara 89 (no 65/66).
+NIP-11 declara 89 (con 65/66 declarados).
 
 Uso: python3 banco/nip89.py
 """
@@ -146,7 +146,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 89 in nips and 65 not in nips and 66 not in nips
+        assert 89 in nips and 65 in nips and 66 in nips
 
         for c in (app, otra, ana, lector):
             c.cerrar()

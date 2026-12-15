@@ -6,7 +6,7 @@ tocado/`nsec` no son referencia) y tags `p`/`q` sugeridos, y
 por WebSocket con usuarios simulados: mención con tags en vivo
 y por `#p`, cita `nevent` por `#q`, mención sin tags (vale, no
 notifica) y mención inválida como texto libre. NIP-11 declara
-27 (no 65/66).
+27 (con 65/66 declarados).
 
 Uso: python3 banco/nip27.py
 """

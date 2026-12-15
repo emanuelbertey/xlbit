@@ -6,7 +6,7 @@ success, REQ por #f y #k/#s/#y/#z. Rechazos sin guardar ni
 pisar lo válido: sin d/expiration, k/s/z fuera de enum, f
 minúscula, amt decimal, rango fa invertido, pm repetido,
 expiration anterior a expires_at, rating no JSON, content
-no vacío. NIP-11 declara 69 (no 65/66).
+no vacío. NIP-11 declara 69 (con 65/66 declarados).
 
 Uso: python3 banco/nip69.py
 """
@@ -117,7 +117,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 69 in nips and 65 not in nips and 66 not in nips
+        assert 69 in nips and 65 in nips and 66 in nips
 
         ana.cerrar(); lector.cerrar()
         print("NIP-69 banco Python (orden P2P): OK")

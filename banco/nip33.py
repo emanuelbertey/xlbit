@@ -7,7 +7,7 @@ conviven, en empate de created_at gana el id menor, cita con
 tag a filtrable por #a, borde 39999 reemplaza y 40000 regular
 guarda todo, borrado por coordenada NIP-09 con tumba (zombie
 blocked, renacida más nueva entra). NIP-11 declara 33
-(no 65/66).
+(con 65/66 declarados).
 
 Uso: python3 banco/nip33.py
 """
@@ -143,7 +143,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 33 in nips and 65 not in nips and 66 not in nips
+        assert 33 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

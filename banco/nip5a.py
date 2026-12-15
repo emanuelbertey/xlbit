@@ -10,7 +10,7 @@ de la raíz que reemplaza, REQ por #d, por #x agregado y por
 raíz con d, d mayúscula, sin path, path relativo/repetido,
 x que no coincide, snapshot sin x, copia solo con a, server
 ftp, app sin relay. NIP-11 declara 5A en extensiones
-(no 65/66).
+(con 65/66 declarados).
 
 Uso: python3 banco/nip5a.py
 """

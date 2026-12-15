@@ -4,7 +4,7 @@ Datos de app 30078 (d = app/contexto, reemplaza) y 78 (varios
 por grupo) solo con el dueño autenticado (NIP-42): publicar,
 pedir y contar sin auth = auth-required; otro autenticado no
 ve ni cuenta lo ajeno (tampoco en vivo); la dueña ve lo suyo
-por #d. Rechazo: 30078 sin d. NIP-11 declara 78 (no 65/66).
+por #d. Rechazo: 30078 sin d. NIP-11 declara 78 (con 65/66 declarados).
 
 Uso: python3 banco/nip78.py
 """
@@ -106,7 +106,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 78 in nips and 65 not in nips and 66 not in nips
+        assert 78 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, anon):
             c.cerrar()

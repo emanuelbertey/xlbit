@@ -8,7 +8,7 @@ auth-required; Beto autenticado no ve ni cuenta lo ajeno
 (tampoco en vivo); editar y borrar (content vacío) reemplaza
 por d; lo servido descifra a lo cifrado. Rechazos: sin d/k,
 k=31234, texto plano, checkpoint ajeno, 10013 con tag relay
-público. NIP-11 declara 37 (no 65/66).
+público. NIP-11 declara 37 (con 65/66 declarados).
 
 Uso: python3 banco/nip37.py
 """
@@ -161,7 +161,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 37 in nips and 65 not in nips and 66 not in nips
+        assert 37 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, anon):
             c.cerrar()

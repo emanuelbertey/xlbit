@@ -5,7 +5,7 @@ lector), music con r spotify: y expiration futuro (convive),
 actualiza general (reemplaza por autor+d) y lo limpia con
 content vacío. Beto publica con enlace p. Filtros #d/#p/#r.
 Rechazos: sin d, dos enlaces, r sin esquema, p roto. NIP-11
-declara 38 (no 65/66).
+declara 38 (con 65/66 declarados).
 
 Uso: python3 banco/nip38.py
 """
@@ -91,7 +91,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 38 in nips and 65 not in nips and 66 not in nips
+        assert 38 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

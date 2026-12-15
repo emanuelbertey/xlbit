@@ -10,7 +10,7 @@ Anuncio y recomendación se reemplazan por autor+kind+d.
 Rechazos: anuncio sin d/sin u, u de la otra forma, marca
 cruzada, u repetido, nuts con espacios/repetido, modules en
 Cashu, red desconocida, content no JSON, recomendación sin
-k, a de otro d/hint http. NIP-11 declara 87 (no 65/66).
+k, a de otro d/hint http. NIP-11 declara 87 (con 65/66 declarados).
 
 Uso: python3 banco/nip87.py
 """
@@ -143,7 +143,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 87 in nips and 65 not in nips and 66 not in nips
+        assert 87 in nips and 65 in nips and 66 in nips
 
         for c in (mint, fed, ana, beto, lector):
             c.cerrar()

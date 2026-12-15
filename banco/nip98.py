@@ -83,7 +83,7 @@ def main():
         assert ok[2] is False and "NIP-98" in ok[3], ok
 
         nips = info11(url)["supported_nips"]
-        assert 98 in nips and 65 not in nips and 66 not in nips, nips
+        assert 98 in nips and 65 in nips and 66 in nips, nips
         print("NIP-98 banco Python: OK")
     finally:
         proc.terminate(); proc.wait(timeout=10)

@@ -10,7 +10,7 @@ y se consulta por #p/#e. Rechazos: content no vacío, bolt11
 checksum roto, description que no hashea, preimage que no
 coincide, amount distinto de la factura, request sin relays,
 p del receipt distinto del request y tag zap con peso cero.
-NIP-11 declara 57 (no 65/66).
+NIP-11 declara 57 (con 65/66 declarados).
 
 Uso: python3 banco/nip57.py
 """

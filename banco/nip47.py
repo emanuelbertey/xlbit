@@ -12,7 +12,7 @@ marcador), pedir 23194 sin auth es auth-required y los
 efímeros no se guardan (REQ vacío, COUNT 0). Rechazos sin
 difundir: info con esquema desconocido, pedido texto plano,
 esquema que no coincide con el payload, sin p, respuesta
-sin e. NIP-11 declara 47 (no 65/66).
+sin e. NIP-11 declara 47 (con 65/66 declarados).
 
 Uso: python3 banco/nip47.py
 """
@@ -200,7 +200,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 47 in nips and 65 not in nips and 66 not in nips
+        assert 47 in nips and 65 in nips and 66 in nips
 
         for c in (cliente, servicio, espia, curioso):
             c.cerrar()

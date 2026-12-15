@@ -10,7 +10,7 @@ consulta por #d/#p/#a. Rechazos: d sin normalizar
 (mayúsculas/espacios/puntuación/guiones), sin contenido,
 fork en un solo tag, autorreferencia, redirect a sí mismo,
 merge sin source o con p que no es el destino. NIP-11
-declara 54 (no 65/66).
+declara 54 (con 65/66 declarados).
 
 Uso: python3 banco/nip54.py
 """
@@ -158,7 +158,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 54 in nips and 65 not in nips and 66 not in nips
+        assert 54 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, carla, lector):
             c.cerrar()

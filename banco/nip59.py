@@ -6,7 +6,7 @@ recibe y lo abre, Beto autenticado no lo ve. Efímero 21059:
 pedir/contar sin auth = auth-required, en vivo solo a Ana y
 no queda guardado. Ana borra su wrap con kind 5 y no resucita;
 Beto no puede borrarlo. Rechazos: sello 13 suelto, wrap sin p,
-content plano, p repetido. NIP-11 declara 59 (no 65/66).
+content plano, p repetido. NIP-11 declara 59 (con 65/66 declarados).
 
 Uso: python3 banco/nip59.py
 """
@@ -107,7 +107,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 59 in nips and 65 not in nips and 66 not in nips
+        assert 59 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, pub, anon):
             c.cerrar()

@@ -5,7 +5,7 @@ Emoji custom: set 30030 de Beto, nota kind 1 de Ana con dos
 emoji en el name y comentario kind 1111, en vivo y por REQ;
 :shortcode: sin tag es texto y entra. Rechazos sin guardar:
 shortcode con punto, URL ftp/sin host, set no 30030, quinto
-elemento y shortcode repetido. NIP-11 declara 30 (no 65/66).
+elemento y shortcode repetido. NIP-11 declara 30 (con 65/66 declarados).
 
 Uso: python3 banco/nip30.py
 """
@@ -110,7 +110,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 30 in nips and 65 not in nips and 66 not in nips
+        assert 30 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

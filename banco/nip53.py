@@ -10,7 +10,7 @@ sin d, status roto, ends antes que starts, conteo que
 supera, relays roto, pinned roto, participante sin rol/
 prueba rota/repetido, chat sin a/vacío, presencia hand
 roto, sala con a que no es 30312. NIP-11 declara 53
-(no 65/66).
+(con 65/66 declarados).
 
 Uso: python3 banco/nip53.py
 """
@@ -171,7 +171,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 53 in nips and 65 not in nips and 66 not in nips
+        assert 53 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, carla, lector):
             c.cerrar()

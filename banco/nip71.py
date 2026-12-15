@@ -6,7 +6,7 @@ ov` con waveform, text-track, segment, origin, p, t/r; llega
 en vivo), Beto un corto 22 mínimo y un direccionable 34235
 que edita con el mismo `d` (reemplaza, se consulta por `#d`).
 Rechazos: sin title, sin imeta, solo audio, direccionable sin
-d, segment roto, p roto. NIP-11 declara 71 (no 65/66).
+d, segment roto, p roto. NIP-11 declara 71 (con 65/66 declarados).
 
 Uso: python3 banco/nip71.py
 """
@@ -123,7 +123,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 71 in nips and 65 not in nips and 66 not in nips
+        assert 71 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

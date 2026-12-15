@@ -6,7 +6,7 @@ Un lector suscrito a #l=MIT la recibe en vivo; filtros #L/#e
 devuelven lo guardado; auto-reporte L/l en kind 1 de Ana se
 filtra por #l. Rechazos: sin l, sin objetivo, l sin marca con
 L presente, marca no declarada, e no hex64. NIP-11 declara 32
-(no 65/66).
+(con 65/66 declarados).
 
 Uso: python3 banco/nip32.py
 """
@@ -94,7 +94,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 32 in nips and 65 not in nips and 66 not in nips
+        assert 32 in nips and 65 in nips and 66 in nips
 
         ana.cerrar(); beto.cerrar(); lector.cerrar()
         print("NIP-32 banco Python (etiquetas kind 1985): OK")

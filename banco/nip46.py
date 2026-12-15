@@ -10,7 +10,7 @@ curioso con suscripción amplia sin autenticar no reciben el
 pedir 24133 sin auth es auth-required. Efímero: REQ posterior
 vacío y COUNT 0. Rechazos sin difundir: content en texto plano,
 sin p, dos p, p al propio autor y tag e que filtra. NIP-11
-declara 46 (no 65/66).
+declara 46 (con 65/66 declarados).
 
 Uso: python3 banco/nip46.py
 """
@@ -176,7 +176,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 46 in nips and 65 not in nips and 66 not in nips
+        assert 46 in nips and 65 in nips and 66 in nips
 
         for c in (cliente, firmante, espia, curioso):
             c.cerrar()

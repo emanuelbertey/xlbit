@@ -9,7 +9,7 @@ p+url, consultables por #p. Rechazos sin guardar: 10154
 sin title, rol inválido, autor repetido y content no
 vacío; 54 sin audio, audio repetido y media type no
 audio; 10064 con url; 10054 con url rota. NIP-11 declara
-F4 en extensiones (no 65/66).
+F4 en extensiones (con 65/66 declarados).
 
 Uso: python3 banco/nipf4.py
 """

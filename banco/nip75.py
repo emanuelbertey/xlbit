@@ -7,7 +7,7 @@ Beto uno mínimo y un artículo 30023 que lo enlaza con tag
 goal; se consulta por kind/autor. Rechazos: sin descripción,
 amount cero/decimal, sin relays, relays http/repetido,
 closed_at roto, image rota, r roto, a no direccionable y
-goal roto en artículo. NIP-11 declara 75 (no 65/66).
+goal roto en artículo. NIP-11 declara 75 (con 65/66 declarados).
 
 Uso: python3 banco/nip75.py
 """
@@ -111,7 +111,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 75 in nips and 65 not in nips and 66 not in nips
+        assert 75 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

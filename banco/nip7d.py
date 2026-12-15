@@ -7,7 +7,7 @@ E/K=11/P (primer nivel y anidada sobre otro comentario),
 REQ kinds [11], #E para todo el hilo y #t. Rechazos sin
 guardar: content vacío, title duplicado/vacío/con
 salto/con elementos de más. NIP-11 declara 7D en
-extensiones (no 65/66).
+extensiones (con 65/66 declarados).
 
 Uso: python3 banco/nip7d.py
 """

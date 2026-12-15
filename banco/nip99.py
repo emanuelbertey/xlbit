@@ -8,7 +8,7 @@ Beto publica uno mínimo con price recurrente en btc y un
 borrador 30403 incompleto; se consulta por #d/#t/#g.
 Rechazos: sin descripción/title/d, published_at futuro,
 price monto/moneda/frecuencia rotos, status roto, image
-rota, g roto, a roto. NIP-11 declara 99 (no 65/66).
+rota, g roto, a roto. NIP-11 declara 99 (con 65/66 declarados).
 
 Uso: python3 banco/nip99.py
 """
@@ -119,7 +119,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 99 in nips and 65 not in nips and 66 not in nips
+        assert 99 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

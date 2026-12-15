@@ -11,7 +11,7 @@ colección 37517 agrupa el tesoro. Rechazos sin guardar:
 dos mission, first-to-find sin verification, F sin
 first-to-find; 7516 prueba de otro finder; 1111 archived
 ajeno; 37517 theme desconocido. NIP-11 declara CC en
-extensiones (no 65/66).
+extensiones (con 65/66 declarados).
 
 Uso: python3 banco/nipcc.py
 """

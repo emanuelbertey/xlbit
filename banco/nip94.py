@@ -5,7 +5,7 @@ blurhash/thumb/image/summary/alt/fallback/service, llega en
 vivo), Beto uno mínimo (solo los cuatro obligatorios);
 consultas por #x/#m/#i. Rechazos: sin ox, MIME en mayúscula,
 x roto, dim rota, fallback igual a url, size roto. NIP-11
-declara 94 (no 65/66).
+declara 94 (con 65/66 declarados).
 
 Uso: python3 banco/nip94.py
 """
@@ -97,7 +97,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 94 in nips and 65 not in nips and 66 not in nips
+        assert 94 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

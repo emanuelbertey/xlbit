@@ -6,7 +6,7 @@ artículo 30023 con aviso, en vivo y por REQ; la calificación
 se filtra por #L/#l; nota sin aviso entra igual (esconder es
 del cliente). Rechazos sin guardar: aviso duplicado, tercer
 elemento, motivo vacío o solo espacios. NIP-11 declara 36
-(no 65/66).
+(con 65/66 declarados).
 
 Uso: python3 banco/nip36.py
 """
@@ -102,7 +102,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 36 in nips and 65 not in nips and 66 not in nips
+        assert 36 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

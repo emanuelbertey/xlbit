@@ -9,7 +9,7 @@ nutzapea una nota con dos proofs P2PK lockeados a esa clave
 reemplaza sin que la vieja pise. Rechazos: pubkey = identidad,
 info sin mint, nutzap sin proof / proof sin lock P2PK / locks
 mezclados / proof repetido / sin u / p duplicado / k sin e,
-y p en 7376 sin redeemed. NIP-11 declara 61 (no 65/66).
+y p en 7376 sin redeemed. NIP-11 declara 61 (con 65/66 declarados).
 
 Uso: python3 banco/nip61.py
 """

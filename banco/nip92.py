@@ -5,7 +5,7 @@ video (duration/bitrate/waveform de NIP-71), llega en vivo;
 Beto perfil kind 0 con imeta de picture/banner y nota mínima
 url+m sin la URL en el content. Rechazos: solo url, sin url,
 dos imeta misma url, x roto, fallback igual a url, dim rota.
-NIP-11 declara 92 (no 65/66).
+NIP-11 declara 92 (con 65/66 declarados).
 
 Uso: python3 banco/nip92.py
 """
@@ -120,7 +120,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 92 in nips and 65 not in nips and 66 not in nips
+        assert 92 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

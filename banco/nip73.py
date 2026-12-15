@@ -7,7 +7,7 @@ Beto reacciona kind 17 a un episodio podcast y Ana comenta
 kind 1111 con raíz I/K. Rechazos: i sin k, k que no
 coincide/huérfano, url con fragmento, isbn con guiones,
 geo/doi/hashtag en mayúscula, iso3166 en minúscula, tipo
-fuera de tabla. NIP-11 declara 73 (no 65/66).
+fuera de tabla. NIP-11 declara 73 (con 65/66 declarados).
 
 Uso: python3 banco/nip73.py
 """
@@ -119,7 +119,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 73 in nips and 65 not in nips and 66 not in nips
+        assert 73 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

@@ -9,7 +9,7 @@ proveedores 10040 públicos (dos para 30382:rank) y otro
 usuario su lista privada cifrada NIP-44, que descifra.
 Rechazos sin guardar: rank 101, followers en 30383, sin
 resultado, 30385 sin k, 10040 con tag de otro kind, relay
-http o lista en texto plano. NIP-11 declara 85 (no 65/66).
+http o lista en texto plano. NIP-11 declara 85 (con 65/66 declarados).
 
 Uso: python3 banco/nip85.py
 """
@@ -152,7 +152,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 85 in nips and 65 not in nips and 66 not in nips
+        assert 85 in nips and 65 in nips and 66 in nips
 
         for c in (prov, otro, ana, lector):
             c.cerrar()

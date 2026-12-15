@@ -5,7 +5,7 @@ vivo y por REQ tal cual; sin alt entra igual (SHOULD del
 cliente, spec unrecommended) y resumen largo también.
 Rechazos sin guardar: alt duplicado, sin valor, tercer
 elemento, vacío, solo espacios y con control. NIP-11
-declara 31 (no 65/66).
+declara 31 (con 65/66 declarados).
 
 Uso: python3 banco/nip31.py
 """

@@ -7,7 +7,7 @@ filtro #i y por autor. La lista nueva reemplaza a la anterior y
 una vacía retira los reclamos. Beto publica mastodon con
 puerto. Rechazos: content no vacío, i sin prueba, plataforma
 con mayúscula, prueba rota en github/twitter/telegram/discord
-y reclamo repetido. NIP-11 declara 39 (no 65/66).
+y reclamo repetido. NIP-11 declara 39 (con 65/66 declarados).
 
 Uso: python3 banco/nip39.py
 """
@@ -112,7 +112,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 39 in nips and 65 not in nips and 66 not in nips
+        assert 39 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

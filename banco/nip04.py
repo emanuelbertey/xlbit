@@ -11,7 +11,7 @@ amplio sin auth no lo reciben en vivo (nota marcador después) ni
 lo bajan guardado (EOSE con pista auth), y pedir/contar/
 reconciliar kind 4 sin auth es auth-required. Rechazos sin
 guardar: content en claro, sin p, dos p, hint http y tag t que
-filtra. NIP-11 declara 4 (no 65/66).
+filtra. NIP-11 declara 4 (con 65/66 declarados).
 
 Uso: python3 banco/nip04.py
 """
@@ -281,7 +281,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 4 in nips and 65 not in nips and 66 not in nips
+        assert 4 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, espia, curioso):
             c.cerrar()

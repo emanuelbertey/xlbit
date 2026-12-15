@@ -5,7 +5,7 @@ respuesta de otro usuario que lo replica con Re: y tag e,
 asunto de más de 80 caracteres (recomendado corto, no
 exigido) y nota sin asunto. Rechazos sin guardar: dos
 subject, sin valor, elemento de más, vacío y con salto
-de línea. NIP-11 declara 14 (no 65/66).
+de línea. NIP-11 declara 14 (con 65/66 declarados).
 
 Uso: python3 banco/nip14.py
 """

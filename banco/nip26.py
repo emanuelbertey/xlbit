@@ -8,7 +8,7 @@ aceptan cualquiera; sin tag entra como siempre. Rechazos
 sin guardar: token de otro delegado, condiciones cambiadas
 tras firmar, kind fuera, created_at en la cota/vencido,
 condición no soportada, sin condiciones, tag duplicado /
-corto / pubkey o token no hex. NIP-11 declara 26 (no 65/66).
+corto / pubkey o token no hex. NIP-11 declara 26 (con 65/66 declarados).
 
 Uso: python3 banco/nip26.py
 """

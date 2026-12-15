@@ -6,7 +6,7 @@ deps + repo coordenada NIP-34 con hint (el l es lenguaje,
 no etiqueta NIP-32), c++ y filtro #l. Rechazos sin
 guardar: content vacío, l en mayúscula, extension con
 punto, license repetida, dep repetido, repo inválido e
-hint http. NIP-11 declara C0 en extensiones (no 65/66).
+hint http. NIP-11 declara C0 en extensiones (con 65/66 declarados).
 
 Uso: python3 banco/nipc0.py
 """

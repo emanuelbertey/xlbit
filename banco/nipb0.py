@@ -6,7 +6,7 @@ mismo d de otro autor, comentario 1111 raíz A/K=39701,
 edición reemplaza, filtros #d/#t. Rechazos sin guardar:
 d con https://, host en mayúscula, credenciales en el d,
 sin d, title repetido, published_at futuro, t repetido.
-NIP-11 declara B0 en extensiones (no 65/66).
+NIP-11 declara B0 en extensiones (con 65/66 declarados).
 
 Uso: python3 banco/nipb0.py
 """

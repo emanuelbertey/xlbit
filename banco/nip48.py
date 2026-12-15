@@ -6,7 +6,7 @@ artículo 30023, en vivo y por REQ; nota sin proxy entra
 igual. Rechazos sin guardar: proxy duplicado, forma
 distinta de 3 elementos, protocolo no token minúscula e
 id que no cumple el formato de su protocolo. NIP-11
-declara 48 (no 65/66).
+declara 48 (con 65/66 declarados).
 
 Uso: python3 banco/nip48.py
 """
@@ -112,7 +112,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 48 in nips and 65 not in nips and 66 not in nips
+        assert 48 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, lector):
             c.cerrar()

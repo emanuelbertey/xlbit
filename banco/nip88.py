@@ -5,7 +5,7 @@ Ana publica encuesta 1068 singlechoice con relay/endsAt
 por #e; encuesta multiplechoice con respuesta de dos
 opciones; encuesta sin polltype. Rechazos: una sola opción,
 id repetido, polltype roto, endsAt pasado, respuesta sin e,
-sin response. NIP-11 declara 88 (no 65/66).
+sin response. NIP-11 declara 88 (con 65/66 declarados).
 
 Uso: python3 banco/nip88.py
 """
@@ -110,7 +110,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 88 in nips and 65 not in nips and 66 not in nips
+        assert 88 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, caro, lector):
             c.cerrar()

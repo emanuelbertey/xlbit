@@ -9,7 +9,7 @@ fuente entra (SHOULD). Se consulta por #a/#r/#i/#p.
 Rechazos: sin contenido ni fuente, comment sin fuente,
 context/comment duplicados, e/a/i/r/p rotos, rol p en
 3.er elemento, dos r source, quote con p sin rol o r sin
-marca, mention sin comment. NIP-11 declara 84 (no 65/66).
+marca, mention sin comment. NIP-11 declara 84 (con 65/66 declarados).
 
 Uso: python3 banco/nip84.py
 """
@@ -155,7 +155,7 @@ def main():
 
         nips = info11(url)["supported_nips"]
         print(f"  supported_nips: {nips}")
-        assert 84 in nips and 65 not in nips and 66 not in nips
+        assert 84 in nips and 65 in nips and 66 in nips
 
         for c in (ana, beto, carla, lector):
             c.cerrar()

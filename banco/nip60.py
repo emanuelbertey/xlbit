@@ -9,7 +9,7 @@ cifrado. La billetera se reemplaza y gastar borra el token
 con kind 5 + k 7375 sin que resucite. Rechazos: texto plano
 en los cuatro kinds, privkey/mint público en 17375, e created
 público en 7376, quote sin mint/sin expiration. NIP-11
-declara 60 (no 65/66).
+declara 60 (con 65/66 declarados).
 
 Uso: python3 banco/nip60.py
 """

@@ -8,7 +8,7 @@ sin/doble @, local-part con mayúsculas/espacio/+, punto
 inicial/doble, dominio sin punto, guión bajo en el dominio,
 puerto, IP y nip05 no string. Verificar el
 .well-known/nostr.json es del cliente. NIP-11 declara 5
-(no 65/66).
+(con 65/66 declarados).
 
 Uso: python3 banco/nip05.py
 """
