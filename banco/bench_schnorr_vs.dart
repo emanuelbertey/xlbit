@@ -18,9 +18,9 @@ import 'dart:typed_data';
 
 import 'package:bip340/bip340.dart' as bip340;
 import 'package:dostr_secp256k1/dostr_secp256k1.dart' as dostr;
-import 'package:relay_nostr/claves.dart';
-import 'package:relay_nostr/hex.dart';
-import 'package:relay_nostr/verificar.dart';
+import 'package:ndart/claves.dart';
+import 'package:ndart/hex.dart';
+import 'package:ndart/verificar.dart';
 
 void main(List<String> args) {
   final rep = args.isNotEmpty ? int.parse(args[0]) : 300;

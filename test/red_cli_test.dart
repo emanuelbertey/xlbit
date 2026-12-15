@@ -13,7 +13,8 @@ import 'package:relay_nostr/asistente_cli.dart';
 import 'package:relay_nostr/consulta_mapeo.dart';
 import 'package:relay_nostr/caddy.dart';
 import 'package:relay_nostr/certificado_dns.dart';
-import 'package:relay_nostr/config_relay.dart';
+import 'package:ndart/ndart.dart';
+import 'package:relay_nostr/config_casa.dart';
 import 'package:relay_nostr/duckdns.dart';
 import 'package:relay_nostr/pausa_cli.dart';
 import 'package:relay_nostr/puerto_wss.dart';
@@ -108,26 +109,28 @@ void main() {
         },
         escribir: (_) {},
       );
-      final nueva = asistente.correr(const ConfigRelay(configCli: true));
-      expect(nueva.configCli, isFalse);
-      expect(nueva.duckdnsSubdominio, 'minombre');
-      expect(nueva.duckdnsToken, 'token-secreto-de-prueba');
+      final (nueva, nuevaCasa) = asistente.correr(
+          const ConfigRelay(), const ConfigCasa(configCli: true));
+      expect(nuevaCasa.configCli, isFalse);
+      expect(nuevaCasa.duckdnsSubdominio, 'minombre');
+      expect(nuevaCasa.duckdnsToken, 'token-secreto-de-prueba');
       expect(nueva.autoPush, isTrue);
       expect(nueva.relaysPublicacion,
           ['wss://relay.ejemplo.com', 'wss://otro.ejemplo.com']);
-      expect(nueva.upnp, isTrue);
+      expect(nuevaCasa.upnp, isTrue);
       // Guardado: recargar del archivo da lo mismo, conserva lo
       // que ya había y config_cli quedó false (no re-pregunta).
       final (recargada, avisos) =
           ConfigRelay.cargar(ruta: ruta, entorno: {});
+      final casaRecargada = ConfigCasa.cargar(ruta);
       expect(avisos, isEmpty);
-      expect(recargada.configCli, isFalse);
-      expect(recargada.duckdnsSubdominio, 'minombre');
-      expect(recargada.duckdnsToken, 'token-secreto-de-prueba');
+      expect(casaRecargada.configCli, isFalse);
+      expect(casaRecargada.duckdnsSubdominio, 'minombre');
+      expect(casaRecargada.duckdnsToken, 'token-secreto-de-prueba');
       expect(recargada.autoPush, isTrue);
       expect(recargada.cacheGruposMb, 64);
-      expect(recargada.wssCaddy, isTrue);
-      expect(recargada.urlDuckdns(7777),
+      expect(casaRecargada.wssCaddy, isTrue);
+      expect(casaRecargada.urlDuckdns(7777),
           'wss://minombre.duckdns.org');
       // El asistente generó el Caddyfile junto al relay.toml.
       final caddyfile = await File('${dir.path}/Caddyfile').readAsString();
@@ -151,8 +154,9 @@ void main() {
         leer: (_) => respuestas.removeAt(0),
         escribir: mensajes.add,
       );
-      final nueva = asistente.correr(const ConfigRelay(configCli: true));
-      expect(nueva.duckdnsSubdominio, 'minombre');
+      final (nueva, nuevaCasa) = asistente.correr(
+          const ConfigRelay(), const ConfigCasa(configCli: true));
+      expect(nuevaCasa.duckdnsSubdominio, 'minombre');
       expect(nueva.relaysPublicacion, ['wss://relay.ejemplo.com']);
       expect(mensajes.join(), contains('no es una URL de relay válida'));
       final texto = await File(ruta).readAsString();
@@ -167,10 +171,10 @@ void main() {
         leer: (_) => respuestas.removeAt(0),
         escribir: (_) {},
       );
-      final nueva = asistente.correr(const ConfigRelay(
-        configCli: true,
-        relaysPublicacion: ['wss://relay.ejemplo.com'],
-      ));
+      final (nueva, _) = asistente.correr(
+        const ConfigRelay(relaysPublicacion: ['wss://relay.ejemplo.com']),
+        const ConfigCasa(configCli: true),
+      );
       expect(nueva.autoPush, isTrue);
       expect(nueva.relaysPublicacion, ['wss://relay.ejemplo.com']);
     });
@@ -189,8 +193,9 @@ void main() {
           leer: (_) => respuestas.removeAt(0),
           escribir: (_) {},
         );
-        final nueva = asistente.correr(const ConfigRelay(configCli: true));
-        expect(nueva.duckdnsSubdominio, 'minombre', reason: entrada);
+        final (nueva, nuevaCasa) = asistente.correr(
+          const ConfigRelay(), const ConfigCasa(configCli: true));
+        expect(nuevaCasa.duckdnsSubdominio, 'minombre', reason: entrada);
       }
     });
 
@@ -203,8 +208,9 @@ void main() {
         leer: (_) => respuestas.removeAt(0),
         escribir: (_) {},
       );
-      final nueva = asistente.correr(const ConfigRelay(configCli: true));
-      expect(nueva.duckdnsSubdominio, isNull);
+      final (nueva, nuevaCasa) = asistente.correr(
+          const ConfigRelay(), const ConfigCasa(configCli: true));
+      expect(nuevaCasa.duckdnsSubdominio, isNull);
       expect(nueva.autoPush, isFalse);
       final texto = await File(ruta).readAsString();
       expect(texto, contains('config_cli = false'));
@@ -266,7 +272,7 @@ void main() {
           return 'OK';
         },
       );
-      expect(const ConfigRelay().duckdnsIntervaloMinutos, 30);
+      expect(const ConfigCasa().duckdnsIntervaloMinutos, 30);
       actualizador.iniciar();
       await Future<void>.delayed(const Duration(milliseconds: 200));
       actualizador.detener();
@@ -406,7 +412,7 @@ void main() {
       );
       expect(efectivo, 443);
       expect(pedidos, [443]);
-      const config = ConfigRelay(
+      const config = ConfigCasa(
           wssCaddy: true, duckdnsSubdominio: 'minombre');
       expect(config.urlDuckdns(7777), 'wss://minombre.duckdns.org');
     });
@@ -427,7 +433,7 @@ void main() {
       expect(efectivo, 8443);
       expect(pedidos, [443, 8443]);
       expect(avisos.join(), contains('reintento con el puerto 8443'));
-      final config = const ConfigRelay(
+      final config = const ConfigCasa(
               wssCaddy: true, duckdnsSubdominio: 'minombre')
           .copiar(wssPuerto: efectivo);
       expect(config.urlDuckdns(7777),
@@ -478,48 +484,46 @@ void main() {
       final f = File('${dir.path}/relay.toml');
       await f.writeAsString('[red]\nwss_caddy = true\n'
           'wss_puerto = 8443\nduckdns_subdominio = "minombre"\n');
-      final (c, avisos) = ConfigRelay.cargar(ruta: f.path, entorno: {});
-      expect(avisos, isEmpty);
+      final c = ConfigCasa.cargar(f.path);
       expect(c.wssPuerto, 8443);
       expect(c.urlDuckdns(7777), 'wss://minombre.duckdns.org:8443');
       await f.writeAsString('[red]\nwss_puerto = 99999\n');
-      final (c2, avisos2) = ConfigRelay.cargar(ruta: f.path, entorno: {});
+      final c2 = ConfigCasa.cargar(f.path);
       expect(c2.wssPuerto, 443);
-      expect(avisos2.join(), contains('wss_puerto'));
     });
 
     test('URL pública efectiva: puerto real, explícita manda',
         () {
-      const base = ConfigRelay(
+      const base = ConfigCasa(
           wssCaddy: true, duckdnsSubdominio: 'minombre');
       // 443: sin puerto en la URL.
-      expect(base.urlPublicaEfectiva(7777),
+      expect(base.urlPublicaEfectiva(const ConfigRelay(), 7777),
           'wss://minombre.duckdns.org');
       // Caída a 8443: la derivada lleva :8443.
       final caida = base.copiar(wssPuerto: 8443);
-      expect(caida.urlPublicaEfectiva(7777),
+      expect(caida.urlPublicaEfectiva(const ConfigRelay(), 7777),
           'wss://minombre.duckdns.org:8443');
       // Explícita guardada sin puerto (de antes de la caída):
       // se corrige, anunciar sin :8443 apunta a otra máquina.
       expect(
-          caida
-              .copiar(urlPublica: 'wss://minombre.duckdns.org')
-              .urlPublicaEfectiva(7777),
+          caida.urlPublicaEfectiva(
+              const ConfigRelay(urlPublica: 'wss://minombre.duckdns.org'),
+              7777),
           'wss://minombre.duckdns.org:8443');
       // Explícita distinta: manda tal cual.
       expect(
-          caida
-              .copiar(urlPublica: 'wss://relay.ejemplo.com')
-              .urlPublicaEfectiva(7777),
+          caida.urlPublicaEfectiva(
+              const ConfigRelay(urlPublica: 'wss://relay.ejemplo.com'),
+              7777),
           'wss://relay.ejemplo.com');
       expect(
-          caida
-              .copiar(
-                  urlPublica: 'wss://minombre.duckdns.org:9443')
-              .urlPublicaEfectiva(7777),
+          caida.urlPublicaEfectiva(
+              const ConfigRelay(
+                  urlPublica: 'wss://minombre.duckdns.org:9443'),
+              7777),
           'wss://minombre.duckdns.org:9443');
       // Vacía = no configurada, se deriva.
-      expect(caida.copiar(urlPublica: '').urlPublicaEfectiva(7777),
+      expect(caida.urlPublicaEfectiva(const ConfigRelay(urlPublica: ''), 7777),
           'wss://minombre.duckdns.org:8443');
     });
   });
@@ -693,8 +697,9 @@ void main() {
           'duckdns_subdominio = "minombre"\n'
           'duckdns_token = "secreto"\n'
           'duckdns_intervalo_minutos = 30\n');
-      final (c, avisos) = ConfigRelay.cargar(ruta: f.path, entorno: {});
+      final (_, avisos) = ConfigRelay.cargar(ruta: f.path, entorno: {});
       expect(avisos, isEmpty);
+      final c = ConfigCasa.cargar(f.path);
       expect(c.configCli, isTrue);
       expect(c.upnp, isTrue);
       expect(c.duckdnsSubdominio, 'minombre');

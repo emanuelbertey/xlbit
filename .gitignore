@@ -10,3 +10,4 @@ __pycache__/
 *.pyc
 .tmp_dart/
 relay.toml
+pubspec_overrides.yaml

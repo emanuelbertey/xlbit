@@ -10,7 +10,7 @@ library;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:relay_nostr/negentropy.dart';
+import 'package:ndart/negentropy.dart';
 
 void main() {
   final neg = Negentropy([

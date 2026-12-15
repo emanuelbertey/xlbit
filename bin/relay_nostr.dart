@@ -1,17 +1,14 @@
 import 'dart:io';
 
+import 'package:ndart/ndart.dart';
 import 'package:relay_nostr/abrir_puerto.dart';
-import 'package:relay_nostr/almacen_sqlite.dart';
 import 'package:relay_nostr/asistente_cli.dart';
 import 'package:relay_nostr/caddy.dart';
 import 'package:relay_nostr/certificado_dns.dart';
-import 'package:relay_nostr/config_relay.dart';
+import 'package:relay_nostr/config_casa.dart';
 import 'package:relay_nostr/duckdns.dart';
-import 'package:relay_nostr/identidad.dart';
 import 'package:relay_nostr/pausa_cli.dart';
 import 'package:relay_nostr/puerto_wss.dart';
-import 'package:relay_nostr/relay.dart';
-import 'package:relay_nostr/ruta_config.dart';
 
 /// Uso: relay_nostr [puerto] [ruta_sqlite] [ruta_identidad]
 ///      [--sin-pausa]
@@ -59,33 +56,34 @@ Future<void> _correr(List<String> args) async {
       (Platform.environment['RELAY_CONFIG'] ?? '').isNotEmpty;
   var (config, avisos) =
       ConfigRelay.cargar(ruta: hayToml ? rutaToml : null);
+  var casa = ConfigCasa.cargar(hayToml ? rutaToml : null);
   for (final aviso in avisos) {
     stderr.writeln('aviso: $aviso');
   }
   // Asistente config_cli: pregunta y guarda en relay.toml;
   // solo con consola interactiva (sin terminal no pregunta).
-  if (config.configCli && stdin.hasTerminal && stdout.hasTerminal) {
-    config = AsistenteCli(rutaToml: rutaToml).correr(config);
+  if (casa.configCli && stdin.hasTerminal && stdout.hasTerminal) {
+    (config, casa) = AsistenteCli(rutaToml: rutaToml).correr(config, casa);
   }
   // Puerto wss efectivo ANTES de fijar la URL pública: si el
   // 443 está mapeado a otra máquina en el router, se cae a
   // 8443 y la dirección anunciada lleva :8443.
   final abridor = AbridorPuertoRouter(avisar: stdout.writeln);
-  if (config.upnp && config.wssCaddy && config.duckdnsSubdominio != null) {
+  if (casa.upnp && casa.wssCaddy && casa.duckdnsSubdominio != null) {
     final efectivo = await elegirPuertoWss(
-      configurado: config.wssPuerto,
+      configurado: casa.wssPuerto,
       abrir: abridor.abrir,
       avisar: stdout.writeln,
     );
-    if (efectivo != config.wssPuerto) {
-      config = config.copiar(wssPuerto: efectivo);
+    if (efectivo != casa.wssPuerto) {
+      casa = casa.copiar(wssPuerto: efectivo);
     }
   }
   // URL pública efectiva: la de [servidor] url si es otra
   // dirección, o la derivada de DuckDNS con el puerto wss
   // real (si cayó a 8443, lleva :8443 también en el log y
   // en el anuncio 65/66, que lee config.urlPublica).
-  final urlPublica = config.urlPublicaEfectiva(puerto);
+  final urlPublica = casa.urlPublicaEfectiva(config, puerto);
   if (urlPublica != null) config = config.copiar(urlPublica: urlPublica);
   final almacen = AlmacenSqlite.abrir(ruta, config);
   final relay = RelayNostr(almacen,
@@ -143,11 +141,11 @@ Future<void> _correr(List<String> args) async {
           '(auto_push=false)'}');
   // DuckDNS: actualizar la IP ya y cada N minutos (30 default).
   ActualizadorDuckdns? duckdns;
-  if (config.duckdnsSubdominio != null && config.duckdnsToken != null) {
+  if (casa.duckdnsSubdominio != null && casa.duckdnsToken != null) {
     duckdns = ActualizadorDuckdns(
-      subdominio: config.duckdnsSubdominio!,
-      token: config.duckdnsToken!,
-      intervalo: Duration(minutes: config.duckdnsIntervaloMinutos),
+      subdominio: casa.duckdnsSubdominio!,
+      token: casa.duckdnsToken!,
+      intervalo: Duration(minutes: casa.duckdnsIntervaloMinutos),
       avisar: stdout.writeln,
     )..iniciar();
   }
@@ -156,15 +154,15 @@ Future<void> _correr(List<String> args) async {
   // falla, Caddy cae a su ACME HTTP-01 (necesita el 80).
   CertificadoDns? certificado;
   var certificadoListo = false;
-  if (config.wssCaddy &&
-      config.certificadoDns01 &&
-      config.duckdnsSubdominio != null &&
-      config.duckdnsToken != null) {
+  if (casa.wssCaddy &&
+      casa.certificadoDns01 &&
+      casa.duckdnsSubdominio != null &&
+      casa.duckdnsToken != null) {
     certificado = CertificadoDns(
-      subdominio: config.duckdnsSubdominio!,
-      token: config.duckdnsToken!,
+      subdominio: casa.duckdnsSubdominio!,
+      token: casa.duckdnsToken!,
       directorio: '${File(rutaToml).parent.path}/certificados',
-      email: config.acmeEmail,
+      email: casa.acmeEmail,
       avisar: stdout.writeln,
     );
     certificadoListo = await certificado.asegurar();
@@ -179,11 +177,11 @@ Future<void> _correr(List<String> args) async {
   // o falla, el relay sigue en ws:// y avisa claro.
   ProcesoCaddy? caddy;
   var caddyAndando = false;
-  if (config.wssCaddy && config.duckdnsSubdominio != null) {
+  if (casa.wssCaddy && casa.duckdnsSubdominio != null) {
     caddy = ProcesoCaddy(
-      subdominio: config.duckdnsSubdominio!,
+      subdominio: casa.duckdnsSubdominio!,
       puertoRelay: puerto,
-      puertoWss: config.wssPuerto,
+      puertoWss: casa.wssPuerto,
       rutaCertificado: certificadoListo ? certificado!.rutaCertificado : null,
       rutaClave: certificadoListo ? certificado!.rutaClave : null,
       // Junto al relay.toml que se leyó (raíz del zip en el
@@ -207,21 +205,21 @@ Future<void> _correr(List<String> args) async {
   // falta), sin Caddy el puerto del relay para ws://.
   final puertoRouter = PuertoRouter(
     abridor,
-    activado: config.upnp,
+    activado: casa.upnp,
     avisar: stdout.writeln,
   );
   await puertoRouter.iniciar(caddyAndando
       ? puertosParaAbrir(
               caddyAndando: true,
               puertoRelay: puerto,
-              puertoWss: config.wssPuerto,
+              puertoWss: casa.wssPuerto,
               certificadoDns01: certificadoListo)
           .skip(1)
           .toList()
       : puertosParaAbrir(
           caddyAndando: false,
           puertoRelay: puerto,
-          puertoWss: config.wssPuerto));
+          puertoWss: casa.wssPuerto));
   stdout.writeln('Ctrl+C para detener.');
   await ProcessSignal.sigint.watch().first;
   duckdns?.detener();

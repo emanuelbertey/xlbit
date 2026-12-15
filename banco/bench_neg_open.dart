@@ -16,10 +16,10 @@ library;
 
 import 'dart:io';
 
-import 'package:relay_nostr/almacen_sqlite.dart';
-import 'package:relay_nostr/filtro.dart';
-import 'package:relay_nostr/hex.dart';
-import 'package:relay_nostr/negentropy.dart';
+import 'package:ndart/almacen_sqlite.dart';
+import 'package:ndart/filtro.dart';
+import 'package:ndart/hex.dart';
+import 'package:ndart/negentropy.dart';
 
 import 'bench_sql.dart' show hexDe, medirMs;
 

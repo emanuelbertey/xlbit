@@ -12,9 +12,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:relay_nostr/almacen_sqlite.dart';
-import 'package:relay_nostr/evento.dart';
-import 'package:relay_nostr/filtro.dart';
+import 'package:ndart/almacen_sqlite.dart';
+import 'package:ndart/evento.dart';
+import 'package:ndart/filtro.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 String hexDe(String semilla) =>

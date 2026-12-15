@@ -11,7 +11,9 @@ library;
 import 'dart:io';
 
 import 'caddy.dart';
-import 'config_relay.dart';
+import 'package:ndart/ndart.dart';
+
+import 'config_casa.dart';
 import 'toml_editar.dart';
 
 /// Pregunta por consola; inyectable para testear sin terminal.
@@ -107,22 +109,22 @@ class AsistenteCli {
 
   /// Corre el asistente sobre [config] y devuelve la config
   /// nueva, ya guardada en relay.toml con config_cli=false.
-  ConfigRelay correr(ConfigRelay config) {
+  (ConfigRelay, ConfigCasa) correr(ConfigRelay config, ConfigCasa casa) {
     _escribir('=== Configuración de ndart (config_cli) ===');
     _escribir('Enter deja el valor entre corchetes. '
         'Lo que respondas queda guardado en $rutaToml y no se '
         'pregunta de nuevo.');
     var subdominio = _preguntar(
         'Dirección DuckDNS (subdominio, sin .duckdns.org)',
-        defecto: config.duckdnsSubdominio);
+        defecto: casa.duckdnsSubdominio);
     subdominio = _normalizarSubdominio(subdominio);
-    var token = config.duckdnsToken ?? '';
+    var token = casa.duckdnsToken ?? '';
     if (subdominio.isNotEmpty) {
       _escribir('El token DuckDNS queda guardado en $rutaToml '
           '(archivo local, fuera de git). No lo compartas.');
       token = _preguntar('Token de DuckDNS',
           defecto: token.isEmpty ? null : '(ya guardado)');
-      if (token == '(ya guardado)') token = config.duckdnsToken ?? '';
+      if (token == '(ya guardado)') token = casa.duckdnsToken ?? '';
     }
     final publicar = _siNo(
         '¿Publicar tu relay en otros relays (NIP-65/66)?',
@@ -132,49 +134,51 @@ class AsistenteCli {
       semillas = _preguntarSemillas(semillas);
     }
     final nueva = config.copiar(
+      autoPush: publicar,
+      relaysPublicacion: semillas,
+    );
+    final nuevaCasa = casa.copiar(
       configCli: false,
       duckdnsSubdominio: subdominio.isEmpty ? null : subdominio,
       duckdnsToken: token.isEmpty ? null : token,
-      autoPush: publicar,
-      relaysPublicacion: semillas,
-      upnp: subdominio.isEmpty ? config.upnp : true,
-      wssCaddy: subdominio.isEmpty ? config.wssCaddy : true,
+      upnp: subdominio.isEmpty ? casa.upnp : true,
+      wssCaddy: subdominio.isEmpty ? casa.wssCaddy : true,
     );
-    _guardar(nueva);
-    if (nueva.duckdnsSubdominio != null) {
+    _guardar(nueva, nuevaCasa);
+    if (nuevaCasa.duckdnsSubdominio != null) {
       // Caddyfile para wss://<subdominio>.duckdns.org con
       // certificado automático; va junto al relay.toml.
       final dir = File(rutaToml).parent.path;
       File('$dir/Caddyfile').writeAsStringSync(generarCaddyfile(
-          nueva.duckdnsSubdominio!, 7777,
-          puertoWss: nueva.wssPuerto));
+          nuevaCasa.duckdnsSubdominio!, 7777,
+          puertoWss: nuevaCasa.wssPuerto));
       _escribir('Tu dirección va a ser '
-          'wss://${nueva.duckdnsSubdominio}.duckdns.org'
-          '${nueva.wssPuerto == 443 ? '' : ':${nueva.wssPuerto}'} '
+          'wss://${nuevaCasa.duckdnsSubdominio}.duckdns.org'
+          '${nuevaCasa.wssPuerto == 443 ? '' : ':${nuevaCasa.wssPuerto}'} '
           '(Caddy saca el certificado solo; si el 443 está en '
           'conflicto en tu router, al arrancar cae solo a '
           ':8443 y te aviso).');
     }
     _escribir('Guardado en $rutaToml. Para volver a '
         'configurar, poné config_cli = true en [cli].');
-    return nueva;
+    return (nueva, nuevaCasa);
   }
 
-  void _guardar(ConfigRelay c) {
+  void _guardar(ConfigRelay c, ConfigCasa casa) {
     final archivo = File(rutaToml);
     var texto = archivo.existsSync() ? archivo.readAsStringSync() : '';
     texto = fijarClaveToml(texto, 'cli', 'config_cli', 'false');
-    if (c.duckdnsSubdominio != null) {
+    if (casa.duckdnsSubdominio != null) {
       texto = fijarClaveToml(texto, 'red', 'duckdns_subdominio',
-          textoToml(c.duckdnsSubdominio!));
+          textoToml(casa.duckdnsSubdominio!));
       texto = fijarClaveToml(
-          texto, 'red', 'upnp', c.upnp ? 'true' : 'false');
+          texto, 'red', 'upnp', casa.upnp ? 'true' : 'false');
       texto = fijarClaveToml(
-          texto, 'red', 'wss_caddy', c.wssCaddy ? 'true' : 'false');
+          texto, 'red', 'wss_caddy', casa.wssCaddy ? 'true' : 'false');
     }
-    if (c.duckdnsToken != null) {
+    if (casa.duckdnsToken != null) {
       texto = fijarClaveToml(
-          texto, 'red', 'duckdns_token', textoToml(c.duckdnsToken!));
+          texto, 'red', 'duckdns_token', textoToml(casa.duckdnsToken!));
     }
     texto = fijarClaveToml(texto, 'publicacion', 'auto_push',
         c.autoPush ? 'true' : 'false');

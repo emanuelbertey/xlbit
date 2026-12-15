@@ -8,8 +8,8 @@ library;
 
 import 'dart:convert';
 
-import 'package:relay_nostr/cola_salida.dart';
-import 'package:relay_nostr/evento.dart';
+import 'package:ndart/cola_salida.dart';
+import 'package:ndart/evento.dart';
 
 void main() {
   String hex(int i) => i.toRadixString(16).padLeft(64, '0');

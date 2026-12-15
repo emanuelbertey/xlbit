@@ -26,22 +26,22 @@
 /// Uso: dart run banco/bench_cadena_validacion.dart
 library;
 
-import 'package:relay_nostr/asunto.dart';
-import 'package:relay_nostr/aviso_contenido.dart';
-import 'package:relay_nostr/destino_pago.dart';
-import 'package:relay_nostr/contenido_externo.dart';
-import 'package:relay_nostr/emoji.dart';
-import 'package:relay_nostr/etiqueta.dart';
-import 'package:relay_nostr/evento.dart';
-import 'package:relay_nostr/expiracion.dart';
-import 'package:relay_nostr/imeta.dart';
-import 'package:relay_nostr/manejador_app.dart';
-import 'package:relay_nostr/objetivo_zap.dart';
-import 'package:relay_nostr/perfil.dart';
-import 'package:relay_nostr/protegido.dart';
-import 'package:relay_nostr/puenteado.dart';
-import 'package:relay_nostr/repost.dart';
-import 'package:relay_nostr/zap.dart';
+import 'package:ndart/asunto.dart';
+import 'package:ndart/aviso_contenido.dart';
+import 'package:ndart/destino_pago.dart';
+import 'package:ndart/contenido_externo.dart';
+import 'package:ndart/emoji.dart';
+import 'package:ndart/etiqueta.dart';
+import 'package:ndart/evento.dart';
+import 'package:ndart/expiracion.dart';
+import 'package:ndart/imeta.dart';
+import 'package:ndart/manejador_app.dart';
+import 'package:ndart/objetivo_zap.dart';
+import 'package:ndart/perfil.dart';
+import 'package:ndart/protegido.dart';
+import 'package:ndart/puenteado.dart';
+import 'package:ndart/repost.dart';
+import 'package:ndart/zap.dart';
 
 final _hex = 'a' * 64;
 

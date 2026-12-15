@@ -9,7 +9,7 @@
 /// Uso: dart run banco/bench_neg_hex.dart
 library;
 
-import 'package:relay_nostr/hex.dart';
+import 'package:ndart/hex.dart';
 
 bool hexAntes(String h) =>
     h.length.isEven && RegExp(r'^[0-9a-f]*$').hasMatch(h);

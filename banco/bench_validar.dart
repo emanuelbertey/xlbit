@@ -9,8 +9,8 @@
 /// Uso: dart run banco/bench_validar.dart
 library;
 
-import 'package:relay_nostr/claves.dart';
-import 'package:relay_nostr/evento.dart';
+import 'package:ndart/claves.dart';
+import 'package:ndart/evento.dart';
 
 /// Misma semántica que validarSinFirma, con el RegExp anterior.
 String? validarAntes(Evento e) {

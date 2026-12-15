@@ -10,7 +10,7 @@
 /// Uso: dart run banco/bench_serializar.dart
 library;
 
-import 'package:relay_nostr/evento.dart';
+import 'package:ndart/evento.dart';
 
 String escaparAntes(String s) {
   final b = StringBuffer('"');

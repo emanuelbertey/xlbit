@@ -13,8 +13,8 @@ library;
 
 import 'dart:io';
 
-import 'package:relay_nostr/almacen_sqlite.dart';
-import 'package:relay_nostr/evento.dart';
+import 'package:ndart/almacen_sqlite.dart';
+import 'package:ndart/evento.dart';
 
 import 'bench_sql.dart' show hexDe, medirMs;
 

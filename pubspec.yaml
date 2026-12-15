@@ -1,13 +1,15 @@
 name: relay_nostr
-description: Relay Nostr mínimo (NIP-01) en Dart con persistencia SQLite.
+description: xlbit, capa de casa sobre el relay ndart (DuckDNS, Caddy, lego, UPnP, asistente CLI).
 version: 0.0.1
 environment:
   sdk: ^3.0.0
 dependencies:
-  crypto: ^3.0.3
-  sqlite3: ^3.9.3
+  # El motor del relay vive en ndart (pub.dev / GitHub).
+  # xlbit solo agrega la capa de casa encima.
+  ndart:
+    git:
+      url: https://github.com/emanuelbertey/ndart.git
+      ref: main
   port_forwarder: ^1.0.0
 dev_dependencies:
-  bip340: ^0.3.1
-  dostr_secp256k1: ^0.1.0
   test: ^1.29.0

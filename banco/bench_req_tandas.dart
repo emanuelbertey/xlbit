@@ -5,8 +5,8 @@
 /// banco/bench_req_memoria.py). Mismo resultado, rondas alternadas.
 import 'dart:io';
 
-import 'package:relay_nostr/almacen_sqlite.dart';
-import 'package:relay_nostr/filtro.dart';
+import 'package:ndart/almacen_sqlite.dart';
+import 'package:ndart/filtro.dart';
 
 void main() {
   final tmp = Directory.systemTemp.createTempSync('bench_req_tandas_');

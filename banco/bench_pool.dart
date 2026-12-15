@@ -6,11 +6,11 @@ library;
 
 import 'dart:io';
 
-import 'package:relay_nostr/claves.dart';
-import 'package:relay_nostr/evento.dart';
-import 'package:relay_nostr/hex.dart';
-import 'package:relay_nostr/pool_verificacion.dart';
-import 'package:relay_nostr/verificar.dart';
+import 'package:ndart/claves.dart';
+import 'package:ndart/evento.dart';
+import 'package:ndart/hex.dart';
+import 'package:ndart/pool_verificacion.dart';
+import 'package:ndart/verificar.dart';
 
 Future<void> main(List<String> args) async {
   final n = args.isNotEmpty ? int.parse(args[0]) : 300;

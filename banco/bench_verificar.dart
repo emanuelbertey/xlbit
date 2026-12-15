@@ -5,10 +5,10 @@ library;
 
 import 'dart:io';
 
-import 'package:relay_nostr/claves.dart';
-import 'package:relay_nostr/curva.dart';
-import 'package:relay_nostr/hex.dart';
-import 'package:relay_nostr/verificar.dart';
+import 'package:ndart/claves.dart';
+import 'package:ndart/curva.dart';
+import 'package:ndart/hex.dart';
+import 'package:ndart/verificar.dart';
 
 void main(List<String> args) {
   final rep = args.isNotEmpty ? int.parse(args[0]) : 50;

@@ -5,8 +5,8 @@
 /// Uso: dart run banco/bench_difusion.dart [eventos]
 library;
 
-import 'package:relay_nostr/evento.dart';
-import 'package:relay_nostr/filtro.dart';
+import 'package:ndart/evento.dart';
+import 'package:ndart/filtro.dart';
 
 void main(List<String> args) {
   final nEventos = args.isNotEmpty ? int.parse(args[0]) : 200;

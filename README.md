@@ -1,4 +1,23 @@
-# ndart
+# xlbit
+
+Capa de casa sobre **ndart**: el motor del relay vive en el
+paquete [ndart](https://github.com/emanuelbertey/ndart)
+(declarado en `pubspec.yaml`, se baja de GitHub) y este repo
+solo agrega lo de correrlo en casa: asistente `config_cli`
+que pregunta dirección y token DuckDNS, actualización de IP
+cada 30 minutos, `wss://` vía Caddy empaquetado con
+certificado DNS-01 de lego, apertura de puertos UPnP con
+caída 443 → 8443, y ventana CLI que no se cierra sola en
+Windows. El banco Python de usuarios simulados (`banco/`)
+también vive acá.
+
+La lista de NIP de abajo es la del motor ndart. Las mejoras
+del motor se hacen en ndart y llegan acá solas al actualizar
+la dependencia; para desarrollo local, un
+`pubspec_overrides.yaml` (fuera de Git) puede apuntar ndart
+a la copia de al lado (`path: ../ndart`).
+
+## El motor (ndart)
 
 Software `spacebit`, versión `0.0.1` (así se declara en NIP-11:
 `name: ndart`, `software: spacebit`, `version: 0.0.1`; el nombre
@@ -8,6 +27,13 @@ Relay Nostr mínimo pero real en Dart:
 
 - **NIP-01** por WebSocket
   (`EVENT`/`REQ`/`CLOSE` → `OK`/`EVENT`/`EOSE`/`NOTICE`)
+- **NIP-20** (resultados de comando, hoy texto de NIP-01: todo
+  `EVENT` recibe `OK` de 4 parámetros —`true` con mensaje vacío
+  o `duplicate:`, `false` con prefijo máquina estandarizado
+  `duplicate|pow|blocked|rate-limited|invalid|restricted|mute|
+  error`, más `auth-required` de NIP-42— y el `REQ` rechazado
+  recibe `CLOSED` con el mismo formato, `unsupported:`/`error:`;
+  en `test/nip20_test.dart` y `banco/nip20.py`)
 - **NIP-02** (lista de seguidos kind 3 reemplazable: tag `p` hex64
   sin repetir, relay hint ws/wss y petname opcionales, `content`
   vacío o JSON histórico de relays read/write; forma inválida se
@@ -37,6 +63,34 @@ Relay Nostr mínimo pero real en Dart:
   verificar el `.well-known/nostr.json` es del cliente, el
   relay no descarga nada; forma inválida se rechaza y no pisa
   el perfil válido)
+- **NIP-06** (derivación de clave desde frase mnemónica BIP39 +
+  BIP32 `m/44'/1237'/<cuenta>'/0/0` en `lib/nip06.dart` +
+  `lib/palabras_bip39.dart`, solo lista inglesa, checksum y
+  cantidad validados, ida y vuelta entropía↔frase; es librería
+  de cliente para recuperar una clave derivada así —la spec lo
+  marca `unrecommended`, preferir un `nsec` suelto—, el relay
+  nunca ve la frase y por eso no se declara en `supported_nips`;
+  vectores oficiales en `test/nip06_test.dart` y `banco/nip06.py`)
+- **NIP-07** (capacidad `window.nostr` de navegador como interfaz
+  `VentanaNostr` en `lib/nip07.dart`: `getPublicKey` hex y
+  `signEvent` que agrega id/pubkey/sig BIP-340 sin exponer la
+  privada, `nip44` encrypt/decrypt opcional con el v2 del
+  proyecto y `nip04` ausente —opcional y deprecado, sin AES en
+  Dart no se finge—; es librería de cliente/firmante, el relay
+  recibe el evento ya firmado por WebSocket; en
+  `test/nip07_test.dart` y `banco/nip07.py`)
+- **NIP-55** (firmante Android en `lib/nip55.dart`: solicitud/
+  resultado validados por la tabla de métodos —`get_public_key`
+  con `permissions`, `sign_event`, `nip44` encrypt/decrypt,
+  `decrypt_zap_event`—, los tres transportes (Intent
+  `nostrsigner:` + extras, Content Resolver
+  `content://<package>.<TYPE>` solo con permiso recordado,
+  web con `callbackUrl` y gzip `Signer1`), rechazo del usuario
+  distinto de fallo del firmante, y firmante local que firma
+  BIP-340/cifra NIP-44 sin exponer la privada; `nip04` y el
+  `anon` del zap no se fingen —sin AES en Dart—; es librería de
+  cliente/firmante, el relay recibe el evento ya firmado por
+  WebSocket; en `test/nip55_test.dart` y `banco/nip55.py`)
 - **NIP-25** (reacciones kind 7 `+`/`-`/emoji/`:shortcode:` con tag
   `emoji`, `e` obligatorio + `p`/`a`/`k`; externa kind 17 con
   `k`+`i`; forma inválida se rechaza y no se guarda)
@@ -130,6 +184,14 @@ Relay Nostr mínimo pero real en Dart:
   notifica— y el relay no rechaza menciones inválidas: guarda/
   difunde y sirve por `#p`/`#q`; ejemplo de la spec en
   `test/nip27_test.dart` y `banco/nip27.py`)
+- **NIP-08** (menciones legadas `#[index]`, deprecado en favor
+  de NIP-27, `lib/menciones_legadas.dart`: extraer/reemplazar
+  solo si el index apunta a un tag `e`/`p` hex64 —fuera de
+  rango, otro tag, ceros a la izquierda o index enorme quedan
+  texto normal, sin reemplazo— y creador que reusa el tag igual
+  sin duplicar; es librería de cliente, el relay no rechaza
+  menciones inválidas: guarda/difunde y sirve por `#p`/`#e`;
+  en `test/nip08_test.dart` y `banco/nip08.py`)
 - **NIP-70** (protegido tag `["-"]`: solo lo publica su autor
   autenticado vía NIP-42, si no `AUTH` + `auth-required`; un
   repost kind 6/16 no puede embeberlo)
@@ -193,6 +255,12 @@ Relay Nostr mínimo pero real en Dart:
   kind 4 no lo puede leer el relay y zona elegida/no editar
   tras ofertas/firma del comerciante son del cliente;
   forma inválida se rechaza y no se guarda)
+- **NIP-16** (tratamiento por rango, hoy texto de NIP-01: regular
+  se guarda, reemplazable 10000–19999 y 0/3 pisa al anterior del
+  mismo autor+kind, efímero 20000–29999 se difunde en vivo y no
+  se guarda, direccionable 30000–39999 reemplaza por autor+kind+`d`;
+  probado por WebSocket/SQLite en `test/nip16_test.dart` y
+  `banco/nip16.py`)
 - **NIP-51** (listas: estándar reemplazables mute 10000/pinned
   10001/bookmarks 10003/DM relays 10050/etc. y sets
   direccionables follow 30000/relay 30002/bookmark 30003/
@@ -258,6 +326,18 @@ Relay Nostr mínimo pero real en Dart:
   filtros `#x`/`#m`/`#i`; el relay no descarga ni verifica el
   hash contra el archivo, eso es del cliente; forma inválida se
   rechaza y no se guarda)
+- **NIP-96** (archivos HTTP, deprecado a favor de NIP-B7:
+  lista reemplazable kind 10096 de servidores en orden de
+  preferencia, `server` http(s) base sin repetir ni
+  disfrazado —barra final/mayúsculas—, sin credenciales/
+  query/fragmento; helpers de cliente en
+  `lib/archivos_http.dart`: URL y parseo validado del
+  `/.well-known/nostr/nip96.json` —delegación de relay con
+  `api_url` vacío y sin campos de más—, URLs de bajada por
+  `download_url`/`api_url`, borrado y listado, y respuesta
+  de subida con `nip94_event` `url`/`ox`; el relay guarda
+  la lista, NO es servidor de archivos ni descarga nada;
+  forma inválida se rechaza y no se guarda)
 - **NIP-92** (adjuntos `imeta` en cualquier kind: entradas
   `clave valor`, `url` + al menos otro campo MUST, campos
   NIP-94 validados con su forma, `fallback`/`image`/`thumb`
@@ -1531,6 +1611,11 @@ dart test
   archivo NIP-94 (1063 completo en vivo, mínimo solo
   url/m/x/ox, consultas `#x`/`#m`/`#i`, 25 rechazos Dart /
   6 Python sin guardar, declara 94).
+- `test/nip96_test.dart` / `banco/nip96.py`: archivos HTTP
+  NIP-96 (lista 10096 en vivo que reemplaza, otra de otro
+  autor convive, helpers well-known/delegación/URLs/subida,
+  11 rechazos Dart / 7 Python sin guardar ni pisar la
+  válida, declara 96).
 - `test/nip71_test.dart` / `banco/nip71.py`: video NIP-71
   (21 completo en vivo con HLS + pista de audio, 22 mínimo,
   34235 editado reemplaza por `d`, 34236 mínimo, filtros
@@ -1863,9 +1948,14 @@ dart test
 | `lib/resumen_alternativo.dart` | validación tag `alt` (NIP-31) |
 | `lib/delegacion.dart` | validación tag `delegation`, token y condiciones (NIP-26) |
 | `lib/referencias_texto.dart` | referencias `nostr:` en el texto: extraer, tags `p`/`q`, reemplazar (NIP-27) |
+| `lib/menciones_legadas.dart` | menciones legadas `#[index]`: extraer, reemplazar, crear reusando tag (NIP-08) |
+| `lib/nip06.dart` + `lib/palabras_bip39.dart` | derivación BIP39/BIP32 desde frase mnemónica, lista inglesa (NIP-06, librería, no declarado) |
+| `lib/nip07.dart` | interfaz `window.nostr`: getPublicKey/signEvent/nip44 sin exponer la privada (NIP-07) |
+| `lib/nip55.dart` | firmante Android: solicitud/resultado, Intent/Content Resolver/web, firmante local (NIP-55) |
 | `lib/voz.dart` | validación mensajes de voz 1222/1244 (NIP-A0) |
 | `lib/ajedrez.dart` | validación sintáctica PGN kind 64 (NIP-64) |
 | `lib/archivo.dart` | validación metadata de archivo kind 1063 (NIP-94) |
+| `lib/archivos_http.dart` | lista de servidores de archivos 10096 + well-known/URLs/subida (NIP-96) |
 | `lib/imeta.dart` | validación adjuntos `imeta` (NIP-92) |
 | `lib/video.dart` | validación video 21/22/34235/34236 (NIP-71) |
 | `lib/foto.dart` | validación fotos kind 20 (NIP-68) |

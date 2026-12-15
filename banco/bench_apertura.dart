@@ -13,7 +13,7 @@ library;
 
 import 'dart:io';
 
-import 'package:relay_nostr/almacen_sqlite.dart';
+import 'package:ndart/almacen_sqlite.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'bench_sql.dart' show hexDe;

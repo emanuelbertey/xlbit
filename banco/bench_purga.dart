@@ -4,9 +4,9 @@
 /// tabla de 10.000 eventos sin expiración.
 import 'dart:io';
 
-import 'package:relay_nostr/almacen_sqlite.dart';
-import 'package:relay_nostr/evento.dart';
-import 'package:relay_nostr/filtro.dart';
+import 'package:ndart/almacen_sqlite.dart';
+import 'package:ndart/evento.dart';
+import 'package:ndart/filtro.dart';
 
 void main() {
   final tmp = Directory.systemTemp.createTempSync('bench_purga_');

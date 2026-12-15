@@ -6,8 +6,8 @@ library;
 
 import 'dart:io';
 
-import 'package:relay_nostr/almacen_sqlite.dart';
-import 'package:relay_nostr/gestion.dart';
+import 'package:ndart/almacen_sqlite.dart';
+import 'package:ndart/gestion.dart';
 
 import 'bench_sql.dart' show hexDe, medirMs;
 
