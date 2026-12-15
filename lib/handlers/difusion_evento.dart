@@ -45,10 +45,10 @@ void difundirEvento(Sesion sesion, Evento evento) {
   // NIP-29: el portón de grupo se resuelve una vez por evento
   // (tags + estado), no por cliente (ver portonGrupo en porton_grupo.dart).
   final porton = portonGrupo(sesion, evento);
-  // Solo las suscripciones candidatas por kind/autor/tag
+  // Solo las suscripciones candidatas por id/kind/autor/tag
   // (índices en sesion.dart): antes se probaba cada
   // suscripción viva contra cada evento, aunque pidiera
-  // kinds o autores ajenos. Los
+  // ids, kinds o autores ajenos. Los
   // portones por conexión se resuelven una vez por conexión
   // candidata y se cachean para sus demás suscripciones.
   final pasaPortones = <WebSocket, bool>{};
