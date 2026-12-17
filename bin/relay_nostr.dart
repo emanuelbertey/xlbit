@@ -45,11 +45,11 @@ Future<void> _correr(List<String> args) async {
   // Una sola resolución para leer y para que el asistente
   // guarde en el mismo archivo que se leyó (doble clic en
   // bin/ndart.exe con relay.toml en la raíz del zip).
-  final rutaToml = resolverRutaConfig(
-    entorno: Platform.environment,
-    directorioActual: Directory.current.path,
-    rutaEjecutable: Platform.resolvedExecutable,
-    existe: (r) => File(r).existsSync(),
+  final rutaToml = resolveConfigPath(
+    environment: Platform.environment,
+    currentDirectory: Directory.current.path,
+    executablePath: Platform.resolvedExecutable,
+    exists: (r) => File(r).existsSync(),
   );
   // Sin archivo en ningún lado no es error: defaults sin aviso
   // (salvo RELAY_CONFIG apuntando a un archivo que no está).
