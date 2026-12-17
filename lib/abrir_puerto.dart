@@ -68,6 +68,22 @@ class AbridorPuertoRouter implements AbridorPuerto {
   Gateway? _gateway;
   final _puertosAbiertos = <int>[];
 
+  /// Último estado avisado por puerto (Emanuel 2026-12-17:
+  /// el refresco cada 5 min no debe llenar la consola). Se
+  /// avisa solo cuando el estado cambia: al inicio una vez
+  /// (ya estaba abierto / se abrió / conflicto / fallo) y
+  /// después solo si pasa algo nuevo (se perdió y se
+  /// reabrió, apareció un conflicto, se resolvió). En
+  /// estado estable, silencio. La clave 0 es el aviso
+  /// genérico de «sin router compatible».
+  final _ultimoEstadoAvisado = <int, String>{};
+
+  void _avisarSiCambio(int puerto, String estado, String mensaje) {
+    if (_ultimoEstadoAvisado[puerto] == estado) return;
+    _ultimoEstadoAvisado[puerto] = estado;
+    avisar?.call(mensaje);
+  }
+
   static Future<Set<String>> _ipsLocales() async {
     final ips = <String>{};
     for (final interfaz in await NetworkInterface.list(
@@ -84,9 +100,12 @@ class AbridorPuertoRouter implements AbridorPuerto {
     try {
       final gateway = _gateway ?? await _descubrir().timeout(timeout);
       if (gateway == null) {
-        avisar?.call('UPnP: no encontré un router compatible '
-            '(UPnP/NAT-PMP/NAT-PCP); el relay anda igual, pero '
-            'desde afuera puede no entrar nadie');
+        _avisarSiCambio(
+            0,
+            'sin-router',
+            'UPnP: no encontré un router compatible '
+                '(UPnP/NAT-PMP/NAT-PCP); el relay anda igual, pero '
+                'desde afuera puede no entrar nadie');
         return ResultadoAbrirPuerto.fallo;
       }
       _gateway = gateway;
@@ -101,17 +120,24 @@ class AbridorPuertoRouter implements AbridorPuerto {
         propias.add(gateway.internalAddress.address);
         if (propias.contains(existente.ipInterna) &&
             existente.puertoInterno == puerto) {
-          avisar?.call('UPnP: el puerto $puerto ya estaba abierto '
-              'en el router hacia esta máquina '
-              '(${existente.ipInterna}); lo dejo como está');
+          _avisarSiCambio(
+              puerto,
+              'ya-abierto:${existente.ipInterna}',
+              'UPnP: el puerto $puerto ya estaba abierto '
+                  'en el router hacia esta máquina '
+                  '(${existente.ipInterna}); lo dejo como está');
           return ResultadoAbrirPuerto.abierto;
         }
-        avisar?.call('UPnP: el puerto $puerto ya está mapeado en '
-            'el router hacia otra máquina '
-            '(${existente.ipInterna}:${existente.puertoInterno}); '
-            'no lo toco. Borrá ese mapeo en el router o cambiá '
-            'el puerto; el relay anda igual, pero desde afuera '
-            'puede no entrar nadie por ese puerto');
+        _avisarSiCambio(
+            puerto,
+            'conflicto:${existente.ipInterna}:'
+            '${existente.puertoInterno}',
+            'UPnP: el puerto $puerto ya está mapeado en '
+                'el router hacia otra máquina '
+                '(${existente.ipInterna}:${existente.puertoInterno}); '
+                'no lo toco. Borrá ese mapeo en el router o cambiá '
+                'el puerto; el relay anda igual, pero desde afuera '
+                'puede no entrar nadie por ese puerto');
         return ResultadoAbrirPuerto.conflicto;
       }
       final ok = await gateway
@@ -122,26 +148,45 @@ class AbridorPuertoRouter implements AbridorPuerto {
               portDescription: 'ndart relay Nostr')
           .timeout(timeout);
       if (!ok) {
-        avisar?.call('UPnP: el router rechazó abrir el puerto '
+        _avisarSiCambio(puerto, 'rechazado',
+            'UPnP: el router rechazó abrir el puerto '
             '$puerto; el relay anda igual');
         return ResultadoAbrirPuerto.fallo;
       }
-      _puertosAbiertos.add(puerto);
-      avisar?.call('UPnP: puerto $puerto abierto en el router '
-          '(${gateway.type})');
+      if (!_puertosAbiertos.contains(puerto)) {
+        _puertosAbiertos.add(puerto);
+      }
+      // Si el estado anterior era otro (ya estaba abierto y
+      // se perdió, había conflicto/fallo), esto es una
+      // reapertura real y se avisa; si ya veníamos en
+      // «abierto», el refresco queda en silencio.
+      final reabierto = _ultimoEstadoAvisado[puerto] != null &&
+          _ultimoEstadoAvisado[puerto] != 'abierto';
+      _avisarSiCambio(
+          puerto,
+          'abierto',
+          reabierto
+              ? 'UPnP: puerto $puerto reabierto en el router '
+                  '(${gateway.type})'
+              : 'UPnP: puerto $puerto abierto en el router '
+                  '(${gateway.type})');
       return ResultadoAbrirPuerto.abierto;
     } catch (e) {
       final texto = '$e';
       if (texto.contains('718') ||
           texto.contains('ConflictInMappingEntry')) {
-        avisar?.call('UPnP: el puerto $puerto ya está mapeado en '
-            'el router hacia otra máquina (conflicto 718) y no '
-            'pude ver a qué IP apunta; no lo toco. Borrá ese '
-            'mapeo en el router o cambiá el puerto; el relay '
-            'anda igual');
+        _avisarSiCambio(
+            puerto,
+            'conflicto-718',
+            'UPnP: el puerto $puerto ya está mapeado en '
+                'el router hacia otra máquina (conflicto 718) y no '
+                'pude ver a qué IP apunta; no lo toco. Borrá ese '
+                'mapeo en el router o cambiá el puerto; el relay '
+                'anda igual');
         return ResultadoAbrirPuerto.conflicto;
       } else {
-        avisar?.call('UPnP: no pude abrir el puerto $puerto ($e); '
+        _avisarSiCambio(puerto, 'fallo:$texto',
+            'UPnP: no pude abrir el puerto $puerto ($e); '
             'el relay anda igual');
       }
       return ResultadoAbrirPuerto.fallo;
@@ -159,6 +204,7 @@ class AbridorPuertoRouter implements AbridorPuerto {
     final puertos = [..._puertosAbiertos];
     _gateway = null;
     _puertosAbiertos.clear();
+    _ultimoEstadoAvisado.clear();
     if (gateway == null) return;
     for (final puerto in puertos) {
       try {
@@ -184,6 +230,10 @@ class PuertoRouter {
   final void Function(String mensaje)? avisar;
   final _abiertos = <int>[];
   List<int> _deseados = const [];
+
+  /// Errores inesperados ya avisados, para no repetir el
+  /// mismo en cada refresco (Emanuel 2026-12-17).
+  final _erroresAvisados = <String>{};
 
   /// Abre cada puerto de [puertos] (p. ej. 8443 para Caddy
   /// wss, o el del relay para ws:// directo) y los recuerda
@@ -221,8 +271,10 @@ class PuertoRouter {
             resultado = ResultadoReapertura.fallo;
         }
       } catch (e) {
-        avisar?.call('UPnP: error inesperado abriendo el puerto '
-            '$puerto ($e); el relay anda igual');
+        if (_erroresAvisados.add('$puerto:$e')) {
+          avisar?.call('UPnP: error inesperado abriendo el puerto '
+              '$puerto ($e); el relay anda igual');
+        }
         resultado = ResultadoReapertura.fallo;
       }
     }

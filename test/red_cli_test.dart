@@ -326,10 +326,50 @@ void main() {
       expect(await abridor.abrir(443), ResultadoAbrirPuerto.abierto);
       expect(gateway.abiertos, isEmpty);
       expect(avisos.join(), contains('ya estaba abierto'));
+      // Refrescos periódicos con el mismo estado: silencio,
+      // no llenar la consola (Emanuel 2026-12-17).
+      await abridor.abrir(443);
+      await abridor.abrir(443);
+      expect(avisos, hasLength(1));
       // No se creó acá: al salir no se cierra el mapeo ajeno
       // preexistente.
       await abridor.cerrar();
       expect(gateway.cerrados, isEmpty);
+    });
+
+    test('avisos UPnP: una vez por estado, reapertura avisa',
+        () async {
+      final gateway = _GatewayMock();
+      final avisos = <String>[];
+      MapeoPuerto? mapeo = const MapeoPuerto(
+          ipInterna: '192.168.1.50', puertoInterno: 8443);
+      final abridor = AbridorPuertoRouter(
+        avisar: avisos.add,
+        descubrir: () async => gateway,
+        consultarMapeo: (_) async => mapeo,
+        direccionesPropias: () async => {'192.168.1.50'},
+      );
+      // Inicio: ya estaba abierto, un aviso; refresco, nada.
+      await abridor.abrir(8443);
+      await abridor.abrir(8443);
+      expect(avisos, hasLength(1));
+      // Se perdió el mapeo y se reabre: un aviso de
+      // reapertura; el refresco siguiente, silencio.
+      mapeo = null;
+      await abridor.abrir(8443);
+      expect(avisos, hasLength(2));
+      expect(avisos.last, contains('reabierto'));
+      await abridor.abrir(8443);
+      expect(avisos, hasLength(2));
+      // Aparece un conflicto nuevo: avisa una vez y el
+      // refresco con el mismo conflicto no repite.
+      mapeo = const MapeoPuerto(
+          ipInterna: '192.168.1.99', puertoInterno: 8443);
+      expect(await abridor.abrir(8443),
+          ResultadoAbrirPuerto.conflicto);
+      expect(avisos, hasLength(3));
+      await abridor.abrir(8443);
+      expect(avisos, hasLength(3));
     });
 
     test('mapeo hacia otra IP: avisa cuál y no lo roba', () async {
