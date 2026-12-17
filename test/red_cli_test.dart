@@ -656,7 +656,7 @@ void main() {
           debePausar(
               stdinEsTerminal: true,
               stdoutEsTerminal: true,
-              environment: {'RELAY_SIN_PAUSA': '1'}),
+              entorno: {'RELAY_SIN_PAUSA': '1'}),
           isFalse);
     });
 
@@ -665,7 +665,7 @@ void main() {
       final pauso = pausarAlFinal(
         stdinEsTerminal: true,
         stdoutEsTerminal: true,
-        environment: {},
+        entorno: {},
         leer: () {
           leyo = true;
           return '';
@@ -678,7 +678,7 @@ void main() {
       final noPauso = pausarAlFinal(
         stdinEsTerminal: false,
         stdoutEsTerminal: false,
-        environment: {},
+        entorno: {},
         leer: () {
           leyo = true;
           return '';
