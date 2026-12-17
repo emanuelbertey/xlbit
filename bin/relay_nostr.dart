@@ -12,7 +12,7 @@ import 'package:relay_nostr/puerto_wss.dart';
 import 'package:relay_nostr/vigilante_red.dart';
 
 /// Uso: relay_nostr [puerto] [ruta_sqlite] [ruta_identidad]
-///      [--sin-pausa]
+///      [--sin-pausa] [--migrate-plaintext-database]
 ///
 /// Todo lo ajustable vive en relay.toml (RELAY_CONFIG,
 /// ./relay.toml, junto al ejecutable o en su carpeta padre
@@ -20,6 +20,13 @@ import 'package:relay_nostr/vigilante_red.dart';
 /// relay.ejemplo.toml). Con
 /// [cli] config_cli = true, al arrancar pregunta dirección y
 /// token DuckDNS y si publicar en otros relays, y lo guarda.
+/// Con [database] encryption = "chacha20" la base se cifra
+/// (ChaCha20) y la contraseña se pide por consola al
+/// arrancar, sin eco y dos veces si la base es nueva o
+/// todavía está plana (se migra sola en el lugar); si la
+/// variable de key_env (NDART_DB_KEY) está en el entorno,
+/// se usa esa y no se pregunta. La contraseña nunca va en
+/// el TOML. Sin cifrado no se pide nada.
 /// En Windows con doble clic la ventana no se cierra sola:
 /// al terminar o fallar espera Enter (salvo --sin-pausa o
 /// RELAY_SIN_PAUSA=1, para servicio/headless).
@@ -29,7 +36,9 @@ Future<void> main(List<String> args) async {
       if (!a.startsWith('--')) a,
   ];
   try {
-    await _correr(posicionales);
+    await _correr(posicionales,
+        migrarBasePlana: args.contains('--migrate-plaintext-database') ||
+            args.contains('--migrar-base-plana'));
   } catch (e) {
     stderr.writeln('error: $e');
     exitCode = 1;
@@ -37,7 +46,8 @@ Future<void> main(List<String> args) async {
   pausarAlFinal(args: args);
 }
 
-Future<void> _correr(List<String> args) async {
+Future<void> _correr(List<String> args,
+    {bool migrarBasePlana = false}) async {
   final puerto = args.isNotEmpty ? int.parse(args[0]) : 7777;
   final ruta = args.length > 1 ? args[1] : 'relay.db';
   final rutaIdentidad = args.length > 2 ? args[2] : 'relay_identidad.key';
@@ -86,7 +96,25 @@ Future<void> _correr(List<String> args) async {
   // en el anuncio 65/66, que lee config.publicUrl).
   final publicUrl = casa.urlPublicaEfectiva(config, puerto);
   if (publicUrl != null) config = config.copyWith(publicUrl: publicUrl);
-  final almacen = SqliteStore.open(ruta, config);
+  // [database] encryption = "chacha20": la contraseña sale
+  // de la variable de entorno de key_env si está, si no se
+  // pide por consola (sin eco, dos veces si la base es
+  // nueva o todavía está plana). Una base plana existente
+  // se migra sola en el lugar, conservando los eventos.
+  // Nunca va en el TOML. Sin cifrado no se pide nada y la
+  // base abre como siempre.
+  final migrar = migrarBasePlana || isPlaintextDatabaseFile(ruta);
+  final contrasena = databasePassphrase(
+    config: config,
+    databaseExists: databaseFileExists(ruta),
+    migratePlaintext: migrar,
+    promptLabel: 'Contraseña de la base de datos: ',
+    confirmLabel: 'Repetí la contraseña de la base de datos: ',
+  );
+  final almacen = contrasena != null
+      ? SqliteStore.openEncrypted(ruta, DatabaseEncryption(contrasena),
+          config: config, migratePlaintextDatabase: migrar)
+      : SqliteStore.open(ruta, config);
   final relay = RelayNostr(almacen,
       identity: identidad,
       config: config,
@@ -119,7 +147,8 @@ Future<void> _correr(List<String> args) async {
         _ => 15,
       }));
   await relay.listen(port: puerto, host: '0.0.0.0');
-  stdout.writeln('relay_nostr escuchando ws://0.0.0.0:$puerto  sqlite=$ruta');
+  stdout.writeln('relay_nostr escuchando ws://0.0.0.0:$puerto  sqlite=$ruta'
+      '${contrasena != null ? ' (cifrada ChaCha20)' : ''}');
   if (publicUrl != null) {
     stdout.writeln('dirección pública: $publicUrl');
   }

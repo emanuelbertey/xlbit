@@ -126,3 +126,18 @@ acme_email = ""
 # wss://<subdominio>.duckdns.org:8443. También podés fijar
 # acá el puerto que quieras.
 wss_puerto = 443
+
+# Cifrado de la base SQLite (opcional, apagado por defecto):
+# con encryption = "chacha20" la base se guarda cifrada y
+# al arrancar se pide la contraseña por consola, sin eco
+# (dos veces si la base es nueva). Si la variable de
+# key_env está en el entorno se usa esa y no se pregunta.
+# La contraseña NUNCA va en este archivo. Una base plana
+# existente se detecta y se cifra sola en el lugar al
+# arrancar, conservando los eventos. Costo medido:
+# guardar ~10% más lento cifrado (plano 333-436 ev/s,
+# cifrado 302-385 ev/s); consultas sin pérdida medible;
+# abrir tarda 80-210 ms más, una sola vez.
+[database]
+encryption = "none"
+key_env = "NDART_DB_KEY"

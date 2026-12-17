@@ -1438,6 +1438,19 @@ aviso al arrancar y defaults, nunca crash.
   publicar; sin URL o sin semillas no publica y avisa) en
   esas semillas.
 
+- `[database]`: cifrado opcional de la base SQLite.
+  `encryption = "chacha20"` la guarda cifrada
+  (ChaCha20-Poly1305) y al arrancar se pide la contraseña
+  por consola, sin eco y dos veces si la base es nueva o
+  todavía está plana (una base plana existente se detecta
+  y se cifra sola en el lugar, conservando los eventos);
+  si la variable de `key_env` (default `NDART_DB_KEY`) está
+  en el entorno, se usa esa y no se pregunta. La contraseña
+  nunca va en el TOML. Sin cifrado (`"none"`, default) no
+  se pide nada. Costo medido: guardar ~10% más lento
+  cifrado (plano 333-436 ev/s, cifrado 302-385 ev/s);
+  consultas sin pérdida medible; abrir tarda 80-210 ms
+  más, una sola vez, por derivar la clave.
 - `[cli]` / `[red]`: correr en una laptop en casa.
   `config_cli = true` hace que al arrancar el asistente
   pregunte por consola la dirección DuckDNS, el token y si

@@ -13,3 +13,10 @@ dependencies:
   port_forwarder: ^1.0.0
 dev_dependencies:
   test: ^1.29.0
+# Misma librería nativa que ndart: SQLite3MultipleCiphers,
+# para que [database] encryption = "chacha20" cifre de
+# verdad. Sin cifrado activado la base sigue plana.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
