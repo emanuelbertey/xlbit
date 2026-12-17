@@ -86,7 +86,7 @@ Future<void> _correr(List<String> args) async {
   // en el anuncio 65/66, que lee config.publicUrl).
   final publicUrl = casa.urlPublicaEfectiva(config, puerto);
   if (publicUrl != null) config = config.copyWith(publicUrl: publicUrl);
-  final almacen = AlmacenSqlite.abrir(ruta, config);
+  final almacen = SqliteStore.open(ruta, config);
   final relay = RelayNostr(almacen,
       identidad: identidad,
       config: config,
@@ -243,5 +243,5 @@ Future<void> _correr(List<String> args) async {
   await abridor.cerrar();
   await caddy?.detener();
   await relay.detener();
-  almacen.cerrar();
+  almacen.close();
 }
