@@ -12,7 +12,7 @@
 nombre = "ndart"
 software = "spacebit"
 version = "0.0.1"
-descripcion = "Relay Nostr en Dart + SQLite"
+descripcion = "Relay Nostr open source en Dart + SQLite, xlbit + ndart"
 # URL de perfil del relay (NIP-11 icon). Vacía o ausente = no se
 # declara. Tiene que ser http(s); inválida se ignora con aviso.
 icono_url = ""
