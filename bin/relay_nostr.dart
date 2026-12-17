@@ -131,8 +131,8 @@ Future<void> _correr(List<String> args) async {
       '${config.sqliteCacheMb}), cola de salida '
       '${config.outputQueueMb} MiB/conexión');
   stdout.writeln('verificación Schnorr: '
-      '${relay.sesion.poolVerificacion.trabajadores} isolates, '
-      'cola máxima ${relay.sesion.poolVerificacion.colaMax}');
+      '${relay.sesion.poolVerificacion.workers} isolates, '
+      'cola máxima ${relay.sesion.poolVerificacion.queueCap}');
   // Solo la pública; la privada jamás se imprime.
   stdout.writeln('identidad del relay: ${identidad.publicKey}');
   stdout.writeln('npub: ${identidad.npub}');

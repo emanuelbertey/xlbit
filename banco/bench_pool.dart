@@ -6,36 +6,36 @@ library;
 
 import 'dart:io';
 
-import 'package:ndart/claves.dart';
-import 'package:ndart/evento.dart';
+import 'package:ndart/keys.dart';
+import 'package:ndart/event.dart';
 import 'package:ndart/hex.dart';
-import 'package:ndart/pool_verificacion.dart';
-import 'package:ndart/verificar.dart';
+import 'package:ndart/verification_pool.dart';
+import 'package:ndart/verify.dart';
 
 Future<void> main(List<String> args) async {
   final n = args.isNotEmpty ? int.parse(args[0]) : 300;
   // 20 autores como el escenario 20x10: la caché de puntos por
   // isolate se comporta igual que en el relay.
-  final autores = [for (var i = 0; i < 20; i++) ClavesNostr.generar()];
+  final autores = [for (var i = 0; i < 20; i++) NostrKeys.generate()];
   final eventos = [
     for (var i = 0; i < n; i++)
-      Evento.crear(autores[i % 20], kind: 1, content: 'bench $i'),
+      Event.create(autores[i % 20], kind: 1, content: 'bench $i'),
   ];
   final pools = {
-    for (final t in [1, 2, 3]) t: PoolVerificacion(trabajadores: t),
+    for (final t in [1, 2, 3]) t: VerificationPool(workers: t),
   };
   for (final pool in pools.values) {
-    await pool.arrancar();
+    await pool.start();
   }
   print('núcleos=${Platform.numberOfProcessors} firmas/ronda=$n');
 
-  Future<double> rondaPool(PoolVerificacion pool) async {
+  Future<double> rondaPool(VerificationPool pool) async {
     final reloj = Stopwatch()..start();
     final resultados = await Future.wait([
-      for (final e in eventos) pool.verificar(e.pubkey, e.id, e.sig)!,
+      for (final e in eventos) pool.verify(e.pubkey, e.id, e.sig)!,
     ]);
     reloj.stop();
-    if (resultados.any((r) => r != ResultadoFirma.valida)) {
+    if (resultados.any((r) => r != SignatureResult.valid)) {
       throw StateError('firma válida rechazada por el pool');
     }
     return reloj.elapsedMicroseconds / 1000;
@@ -44,7 +44,7 @@ Future<void> main(List<String> args) async {
   double rondaSecuencial() {
     final reloj = Stopwatch()..start();
     for (final e in eventos) {
-      if (!verificarFirma(e.pubkey, hexABytes(e.id), e.sig)) {
+      if (!verifySignature(e.pubkey, hexToBytes(e.id), e.sig)) {
         throw StateError('firma válida rechazada en secuencial');
       }
     }
@@ -73,6 +73,6 @@ Future<void> main(List<String> args) async {
         '(${(n / (mejor / 1000)).toStringAsFixed(0)} firmas/s)');
   }
   for (final pool in pools.values) {
-    await pool.cerrar();
+    await pool.close();
   }
 }
