@@ -2,7 +2,7 @@
 BIP32 ruta m/44'/1237'/cuenta'/0/0. Implementación independiente
 de lib/nip06.dart para cruzarla: mismos vectores oficiales de
 referencia/nips/06.md. La lista de palabras se lee de
-palabras_bip39.dart del paquete ndart (el motor).
+bip39_words.dart del paquete ndart (el motor).
 """
 import hashlib
 import hmac as hmac_mod
@@ -26,7 +26,7 @@ def _ruta_ndart():
     raise RuntimeError("ndart no está en package_config; dart pub get")
 
 
-_TEXTO = (_ruta_ndart() / "lib" / "palabras_bip39.dart").read_text()
+_TEXTO = (_ruta_ndart() / "lib" / "bip39_words.dart").read_text()
 PALABRAS = " ".join(re.findall(r"'([a-z ]+)'", _TEXTO)).split()
 assert len(PALABRAS) == 2048
 _INDICE = {p: i for i, p in enumerate(PALABRAS)}
