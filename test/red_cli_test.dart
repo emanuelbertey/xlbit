@@ -113,25 +113,25 @@ void main() {
         escribir: (_) {},
       );
       final (nueva, nuevaCasa) = asistente.correr(
-          const ConfigRelay(), const ConfigCasa(configCli: true));
+          const RelayConfig(), const ConfigCasa(configCli: true));
       expect(nuevaCasa.configCli, isFalse);
       expect(nuevaCasa.duckdnsSubdominio, 'minombre');
       expect(nuevaCasa.duckdnsToken, 'token-secreto-de-prueba');
       expect(nueva.autoPush, isTrue);
-      expect(nueva.relaysPublicacion,
+      expect(nueva.publicationRelays,
           ['wss://relay.ejemplo.com', 'wss://otro.ejemplo.com']);
       expect(nuevaCasa.upnp, isTrue);
       // Guardado: recargar del archivo da lo mismo, conserva lo
       // que ya había y config_cli quedó false (no re-pregunta).
       final (recargada, avisos) =
-          ConfigRelay.cargar(ruta: ruta, entorno: {});
+          RelayConfig.load(path: ruta, environment: {});
       final casaRecargada = ConfigCasa.cargar(ruta);
       expect(avisos, isEmpty);
       expect(casaRecargada.configCli, isFalse);
       expect(casaRecargada.duckdnsSubdominio, 'minombre');
       expect(casaRecargada.duckdnsToken, 'token-secreto-de-prueba');
       expect(recargada.autoPush, isTrue);
-      expect(recargada.cacheGruposMb, 64);
+      expect(recargada.groupsCacheMb, 64);
       expect(casaRecargada.wssCaddy, isTrue);
       expect(casaRecargada.urlDuckdns(7777),
           'wss://minombre.duckdns.org');
@@ -158,9 +158,9 @@ void main() {
         escribir: mensajes.add,
       );
       final (nueva, nuevaCasa) = asistente.correr(
-          const ConfigRelay(), const ConfigCasa(configCli: true));
+          const RelayConfig(), const ConfigCasa(configCli: true));
       expect(nuevaCasa.duckdnsSubdominio, 'minombre');
-      expect(nueva.relaysPublicacion, ['wss://relay.ejemplo.com']);
+      expect(nueva.publicationRelays, ['wss://relay.ejemplo.com']);
       expect(mensajes.join(), contains('no es una URL de relay válida'));
       final texto = await File(ruta).readAsString();
       expect(texto, isNot(contains('"s"')));
@@ -175,11 +175,11 @@ void main() {
         escribir: (_) {},
       );
       final (nueva, _) = asistente.correr(
-        const ConfigRelay(relaysPublicacion: ['wss://relay.ejemplo.com']),
+        const RelayConfig(publicationRelays: ['wss://relay.ejemplo.com']),
         const ConfigCasa(configCli: true),
       );
       expect(nueva.autoPush, isTrue);
-      expect(nueva.relaysPublicacion, ['wss://relay.ejemplo.com']);
+      expect(nueva.publicationRelays, ['wss://relay.ejemplo.com']);
     });
 
     test('subdominio solo y dominio completo guardan lo mismo',
@@ -197,7 +197,7 @@ void main() {
           escribir: (_) {},
         );
         final (nueva, nuevaCasa) = asistente.correr(
-          const ConfigRelay(), const ConfigCasa(configCli: true));
+          const RelayConfig(), const ConfigCasa(configCli: true));
         expect(nuevaCasa.duckdnsSubdominio, 'minombre', reason: entrada);
       }
     });
@@ -212,7 +212,7 @@ void main() {
         escribir: (_) {},
       );
       final (nueva, nuevaCasa) = asistente.correr(
-          const ConfigRelay(), const ConfigCasa(configCli: true));
+          const RelayConfig(), const ConfigCasa(configCli: true));
       expect(nuevaCasa.duckdnsSubdominio, isNull);
       expect(nueva.autoPush, isFalse);
       final texto = await File(ruta).readAsString();
@@ -500,33 +500,33 @@ void main() {
       const base = ConfigCasa(
           wssCaddy: true, duckdnsSubdominio: 'minombre');
       // 443: sin puerto en la URL.
-      expect(base.urlPublicaEfectiva(const ConfigRelay(), 7777),
+      expect(base.urlPublicaEfectiva(const RelayConfig(), 7777),
           'wss://minombre.duckdns.org');
       // Caída a 8443: la derivada lleva :8443.
       final caida = base.copiar(wssPuerto: 8443);
-      expect(caida.urlPublicaEfectiva(const ConfigRelay(), 7777),
+      expect(caida.urlPublicaEfectiva(const RelayConfig(), 7777),
           'wss://minombre.duckdns.org:8443');
       // Explícita guardada sin puerto (de antes de la caída):
       // se corrige, anunciar sin :8443 apunta a otra máquina.
       expect(
           caida.urlPublicaEfectiva(
-              const ConfigRelay(urlPublica: 'wss://minombre.duckdns.org'),
+              const RelayConfig(publicUrl: 'wss://minombre.duckdns.org'),
               7777),
           'wss://minombre.duckdns.org:8443');
       // Explícita distinta: manda tal cual.
       expect(
           caida.urlPublicaEfectiva(
-              const ConfigRelay(urlPublica: 'wss://relay.ejemplo.com'),
+              const RelayConfig(publicUrl: 'wss://relay.ejemplo.com'),
               7777),
           'wss://relay.ejemplo.com');
       expect(
           caida.urlPublicaEfectiva(
-              const ConfigRelay(
-                  urlPublica: 'wss://minombre.duckdns.org:9443'),
+              const RelayConfig(
+                  publicUrl: 'wss://minombre.duckdns.org:9443'),
               7777),
           'wss://minombre.duckdns.org:9443');
       // Vacía = no configurada, se deriva.
-      expect(caida.urlPublicaEfectiva(const ConfigRelay(urlPublica: ''), 7777),
+      expect(caida.urlPublicaEfectiva(const RelayConfig(publicUrl: ''), 7777),
           'wss://minombre.duckdns.org:8443');
     });
   });
@@ -536,7 +536,7 @@ void main() {
     setUp(() async => dir = await Directory.systemTemp.createTemp('lego'));
     tearDown(() => dir.delete(recursive: true));
 
-    test('token solo por entorno, nunca en args ni logs', () async {
+    test('token solo por environment, nunca en args ni logs', () async {
       List<String>? argsUsados;
       Map<String, String>? entornoUsado;
       final avisos = <String>[];
@@ -544,9 +544,9 @@ void main() {
         subdominio: 'minombre',
         token: 'token-secreto-de-prueba',
         directorio: '${dir.path}/certificados',
-        ejecutar: (exe, args, entorno) async {
+        ejecutar: (exe, args, environment) async {
           argsUsados = args;
-          entornoUsado = entorno;
+          entornoUsado = environment;
           // lego deja el certificado en certificates/<host>.crt
           final carpeta = Directory('${dir.path}/certificados/certificates');
           await carpeta.create(recursive: true);
@@ -656,7 +656,7 @@ void main() {
           debePausar(
               stdinEsTerminal: true,
               stdoutEsTerminal: true,
-              entorno: {'RELAY_SIN_PAUSA': '1'}),
+              environment: {'RELAY_SIN_PAUSA': '1'}),
           isFalse);
     });
 
@@ -665,7 +665,7 @@ void main() {
       final pauso = pausarAlFinal(
         stdinEsTerminal: true,
         stdoutEsTerminal: true,
-        entorno: {},
+        environment: {},
         leer: () {
           leyo = true;
           return '';
@@ -678,7 +678,7 @@ void main() {
       final noPauso = pausarAlFinal(
         stdinEsTerminal: false,
         stdoutEsTerminal: false,
-        entorno: {},
+        environment: {},
         leer: () {
           leyo = true;
           return '';
@@ -700,7 +700,7 @@ void main() {
           'duckdns_subdominio = "minombre"\n'
           'duckdns_token = "secreto"\n'
           'duckdns_intervalo_minutos = 30\n');
-      final (_, avisos) = ConfigRelay.cargar(ruta: f.path, entorno: {});
+      final (_, avisos) = RelayConfig.load(path: f.path, environment: {});
       expect(avisos, isEmpty);
       final c = ConfigCasa.cargar(f.path);
       expect(c.configCli, isTrue);

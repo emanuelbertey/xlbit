@@ -56,7 +56,7 @@ Future<void> _correr(List<String> args) async {
   final hayToml = File(rutaToml).existsSync() ||
       (Platform.environment['RELAY_CONFIG'] ?? '').isNotEmpty;
   var (config, avisos) =
-      ConfigRelay.cargar(ruta: hayToml ? rutaToml : null);
+      RelayConfig.load(path: hayToml ? rutaToml : null);
   var casa = ConfigCasa.cargar(hayToml ? rutaToml : null);
   for (final aviso in avisos) {
     stderr.writeln('aviso: $aviso');
@@ -83,14 +83,14 @@ Future<void> _correr(List<String> args) async {
   // URL pública efectiva: la de [servidor] url si es otra
   // dirección, o la derivada de DuckDNS con el puerto wss
   // real (si cayó a 8443, lleva :8443 también en el log y
-  // en el anuncio 65/66, que lee config.urlPublica).
-  final urlPublica = casa.urlPublicaEfectiva(config, puerto);
-  if (urlPublica != null) config = config.copiar(urlPublica: urlPublica);
+  // en el anuncio 65/66, que lee config.publicUrl).
+  final publicUrl = casa.urlPublicaEfectiva(config, puerto);
+  if (publicUrl != null) config = config.copyWith(publicUrl: publicUrl);
   final almacen = AlmacenSqlite.abrir(ruta, config);
   final relay = RelayNostr(almacen,
       identidad: identidad,
       config: config,
-      urlPublica: urlPublica,
+      publicUrl: publicUrl,
       trabajadoresVerificacion: int.tryParse(
           Platform.environment['RELAY_ISOLATES_VERIFICACION'] ?? ''),
       colaVerificacion:
@@ -120,16 +120,16 @@ Future<void> _correr(List<String> args) async {
       }));
   await relay.escuchar(puerto: puerto, host: '0.0.0.0');
   stdout.writeln('relay_nostr escuchando ws://0.0.0.0:$puerto  sqlite=$ruta');
-  if (urlPublica != null) {
-    stdout.writeln('dirección pública: $urlPublica');
+  if (publicUrl != null) {
+    stdout.writeln('dirección pública: $publicUrl');
   }
-  stdout.writeln('config: ${config.nombre} (${config.software} '
+  stdout.writeln('config: ${config.name} (${config.software} '
       '${config.version}), caches ${config.totalCacheMb} MB en total '
-      '(verificación ${config.cacheVerificacionMb}, grupos '
-      '${config.cacheGruposMb}, conteos ${config.cacheConteosMb}, '
-      'preparadas ${config.cachePreparadasMb}, sqlite '
-      '${config.cacheSqliteMb}), cola de salida '
-      '${config.colaSalidaMb} MiB/conexión');
+      '(verificación ${config.verificationCacheMb}, grupos '
+      '${config.groupsCacheMb}, conteos ${config.countsCacheMb}, '
+      'preparadas ${config.preparedCacheMb}, sqlite '
+      '${config.sqliteCacheMb}), cola de salida '
+      '${config.outputQueueMb} MiB/conexión');
   stdout.writeln('verificación Schnorr: '
       '${relay.sesion.poolVerificacion.trabajadores} isolates, '
       'cola máxima ${relay.sesion.poolVerificacion.colaMax}');
@@ -138,7 +138,7 @@ Future<void> _correr(List<String> args) async {
   stdout.writeln('npub: ${identidad.npub}');
   stdout.writeln('publicación propia NIP-65/66: '
       '${config.autoPush ? 'ENCENDIDA (auto_push=true) hacia '
-          '${config.relaysPublicacion.join(', ')}' : 'apagada '
+          '${config.publicationRelays.join(', ')}' : 'apagada '
           '(auto_push=false)'}');
   // DuckDNS: actualizar la IP ya y cada N minutos (30 default).
   ActualizadorDuckdns? duckdns;

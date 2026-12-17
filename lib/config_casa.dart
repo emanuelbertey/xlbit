@@ -1,6 +1,6 @@
 /// Config de la capa de casa de xlbit: secciones [cli] y
 /// [red] del relay.toml (asistente config_cli, DuckDNS,
-/// Caddy, lego, UPnP). El motor es ndart: su ConfigRelay lee
+/// Caddy, lego, UPnP). El motor es ndart: su RelayConfig lee
 /// [server]/[cache]/[limits]/[publication] del mismo archivo
 /// (alias en español aceptados). Esta clase solo lee lo de
 /// la casa, con el parser TOML de ndart.
@@ -78,7 +78,7 @@ class ConfigCasa {
     if (ruta == null) return const ConfigCasa();
     final archivo = File(ruta);
     if (!archivo.existsSync()) return const ConfigCasa();
-    final tabla = parsearToml(archivo.readAsStringSync());
+    final tabla = parseToml(archivo.readAsStringSync());
     Object? v(String seccion, String clave) => tabla[seccion]?[clave];
     bool boolDe(String s, String c, bool defecto) {
       final x = v(s, c);
@@ -124,9 +124,9 @@ class ConfigCasa {
   /// salvo que sea la DuckDNS derivada sin el puerto efectivo
   /// (quedó guardada sin :8443 de antes de la caída): esa se
   /// corrige a la derivada.
-  String? urlPublicaEfectiva(ConfigRelay motor, int puerto) {
+  String? urlPublicaEfectiva(RelayConfig motor, int puerto) {
     final derivada = urlDuckdns(puerto);
-    final explicita = motor.urlPublica?.trim();
+    final explicita = motor.publicUrl?.trim();
     if (explicita == null || explicita.isEmpty) return derivada;
     if (derivada == null || !wssCaddy || wssPuerto == 443) {
       return explicita;

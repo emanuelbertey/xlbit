@@ -109,7 +109,7 @@ class AsistenteCli {
 
   /// Corre el asistente sobre [config] y devuelve la config
   /// nueva, ya guardada en relay.toml con config_cli=false.
-  (ConfigRelay, ConfigCasa) correr(ConfigRelay config, ConfigCasa casa) {
+  (RelayConfig, ConfigCasa) correr(RelayConfig config, ConfigCasa casa) {
     _escribir('=== Configuración de ndart (config_cli) ===');
     _escribir('Enter deja el valor entre corchetes. '
         'Lo que respondas queda guardado en $rutaToml y no se '
@@ -129,13 +129,13 @@ class AsistenteCli {
     final publicar = _siNo(
         '¿Publicar tu relay en otros relays (NIP-65/66)?',
         defecto: config.autoPush);
-    var semillas = config.relaysPublicacion;
+    var semillas = config.publicationRelays;
     if (publicar) {
       semillas = _preguntarSemillas(semillas);
     }
-    final nueva = config.copiar(
+    final nueva = config.copyWith(
       autoPush: publicar,
-      relaysPublicacion: semillas,
+      publicationRelays: semillas,
     );
     final nuevaCasa = casa.copiar(
       configCli: false,
@@ -164,7 +164,7 @@ class AsistenteCli {
     return (nueva, nuevaCasa);
   }
 
-  void _guardar(ConfigRelay c, ConfigCasa casa) {
+  void _guardar(RelayConfig c, ConfigCasa casa) {
     final archivo = File(rutaToml);
     var texto = archivo.existsSync() ? archivo.readAsStringSync() : '';
     texto = fijarClaveToml(texto, 'cli', 'config_cli', 'false');
@@ -182,9 +182,9 @@ class AsistenteCli {
     }
     texto = fijarClaveToml(texto, 'publicacion', 'auto_push',
         c.autoPush ? 'true' : 'false');
-    if (c.relaysPublicacion.isNotEmpty) {
+    if (c.publicationRelays.isNotEmpty) {
       texto = fijarClaveToml(texto, 'publicacion', 'relays',
-          listaToml(c.relaysPublicacion));
+          listaToml(c.publicationRelays));
     }
     archivo.writeAsStringSync(texto);
   }
