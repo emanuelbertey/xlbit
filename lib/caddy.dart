@@ -24,6 +24,12 @@ import 'dart:io';
 ///   necesita el 80 abierto).
 /// Con puerto wss distinto de 443 va https_port en el
 /// bloque global y la dirección pública lleva :<puerto>.
+/// El header_up fija X-Forwarded-For a la IP real que vio
+/// Caddy, pisando cualquier cadena que mande el cliente:
+/// ndart la lee (solo desde loopback) para que el tope de
+/// conexiones por IP sea por visitante y no compartido
+/// entre todos detrás del proxy (429 al visitante 101,
+/// medido 2026-12-17).
 String generarCaddyfile(String subdominio, int puertoRelay,
     {int puertoWss = 443, String? rutaCertificado, String? rutaClave}) {
   final manual = rutaCertificado != null && rutaClave != null;
@@ -36,7 +42,9 @@ String generarCaddyfile(String subdominio, int puertoRelay,
       '${manual ? 'https://' : ''}$subdominio.duckdns.org'
       '${manual && puertoWss != 443 ? ':$puertoWss' : ''} {\n'
       '${manual ? '\ttls ${ruta(rutaCertificado)} ${ruta(rutaClave)}\n' : ''}'
-      '\treverse_proxy localhost:$puertoRelay\n'
+      '\treverse_proxy localhost:$puertoRelay {\n'
+      '\t\theader_up X-Forwarded-For {http.request.remote.host}\n'
+      '\t}\n'
       '}\n';
 }
 

@@ -715,8 +715,13 @@ void main() {
 
   group('Caddy wss', () {
     test('Caddyfile y puertos según Caddy andando o no', () {
-      expect(generarCaddyfile('minombre', 7777),
-          'minombre.duckdns.org {\n\treverse_proxy localhost:7777\n}\n');
+      expect(
+          generarCaddyfile('minombre', 7777),
+          'minombre.duckdns.org {\n'
+          '\treverse_proxy localhost:7777 {\n'
+          '\t\theader_up X-Forwarded-For {http.request.remote.host}\n'
+          '\t}\n'
+          '}\n');
       expect(puertosParaAbrir(caddyAndando: true, puertoRelay: 7777),
           [443, 80]);
       expect(puertosParaAbrir(caddyAndando: false, puertoRelay: 7777),
