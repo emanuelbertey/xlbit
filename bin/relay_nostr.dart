@@ -41,7 +41,7 @@ Future<void> _correr(List<String> args) async {
   final puerto = args.isNotEmpty ? int.parse(args[0]) : 7777;
   final ruta = args.length > 1 ? args[1] : 'relay.db';
   final rutaIdentidad = args.length > 2 ? args[2] : 'relay_identidad.key';
-  final identidad = IdentidadRelay.cargarOCrear(rutaIdentidad);
+  final identidad = RelayIdentity.loadOrCreate(rutaIdentidad);
   // Una sola resolución para leer y para que el asistente
   // guarde en el mismo archivo que se leyó (doble clic en
   // bin/ndart.exe con relay.toml en la raíz del zip).
@@ -134,7 +134,7 @@ Future<void> _correr(List<String> args) async {
       '${relay.sesion.poolVerificacion.trabajadores} isolates, '
       'cola máxima ${relay.sesion.poolVerificacion.colaMax}');
   // Solo la pública; la privada jamás se imprime.
-  stdout.writeln('identidad del relay: ${identidad.publica}');
+  stdout.writeln('identidad del relay: ${identidad.publicKey}');
   stdout.writeln('npub: ${identidad.npub}');
   stdout.writeln('publicación propia NIP-65/66: '
       '${config.autoPush ? 'ENCENDIDA (auto_push=true) hacia '
