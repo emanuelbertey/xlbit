@@ -91,24 +91,24 @@ Future<void> _correr(List<String> args) async {
       identity: identidad,
       config: config,
       publicUrl: publicUrl,
-      trabajadoresVerificacion: int.tryParse(
+      verificationWorkers: int.tryParse(
           Platform.environment['RELAY_ISOLATES_VERIFICACION'] ?? ''),
-      colaVerificacion:
+      verificationQueueCap:
           int.tryParse(Platform.environment['RELAY_COLA_VERIFICACION'] ?? '') ??
               512,
-      rafagaUpgrade:
+      upgradeBurst:
           int.tryParse(Platform.environment['RELAY_RAFAGA_UPGRADE'] ?? '') ??
               120,
-      upgradePorSegundo:
+      upgradesPerSecond:
           int.tryParse(Platform.environment['RELAY_UPGRADES_POR_SEGUNDO'] ?? '') ??
               20,
-      topeClaimsPendientes:
+      pendingClaimsCap:
           int.tryParse(Platform.environment['RELAY_MAX_CLAIMS_PENDIENTES'] ?? '') ??
               1000,
-      topeRegistrosNeg:
+      negRecordsCap:
           int.tryParse(Platform.environment['RELAY_MAX_REGISTROS_NEG'] ?? '') ??
               50000,
-      intervaloPing: Duration(
+      pingInterval: Duration(
           seconds: switch (int.tryParse(Platform.environment['RELAY_PING_SEGUNDOS'] ?? '')) {
         final s? when s > 0 => s,
         _ => 30,
@@ -118,7 +118,7 @@ Future<void> _correr(List<String> args) async {
         final s? when s > 0 => s,
         _ => 15,
       }));
-  await relay.escuchar(puerto: puerto, host: '0.0.0.0');
+  await relay.listen(port: puerto, host: '0.0.0.0');
   stdout.writeln('relay_nostr escuchando ws://0.0.0.0:$puerto  sqlite=$ruta');
   if (publicUrl != null) {
     stdout.writeln('dirección pública: $publicUrl');
@@ -242,6 +242,6 @@ Future<void> _correr(List<String> args) async {
   await puertoRouter.detener();
   await abridor.cerrar();
   await caddy?.detener();
-  await relay.detener();
+  await relay.stop();
   almacen.close();
 }
