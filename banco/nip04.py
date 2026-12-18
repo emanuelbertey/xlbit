@@ -8,7 +8,8 @@ Ana cifra, Beto descifra lo recibido por WS y responde con tag
 seguridad de la spec, solo sirve el kind 4 a autor/destinatario
 autenticados (NIP-42): espía autenticado como tercero y curioso
 amplio sin auth no lo reciben en vivo (nota marcador después) ni
-lo bajan guardado (EOSE con pista auth), y pedir/contar/
+lo bajan guardado (REQ amplio anónimo servido en silencio, sin
+AUTH ni pista auth, tras ndart c8f3c63), y pedir/contar/
 reconciliar kind 4 sin auth es auth-required. Rechazos sin
 guardar: content en claro, sin p, dos p, hint http y tag t que
 filtra. NIP-11 declara 4 (con 65/66 declarados).
@@ -245,21 +246,22 @@ def main():
         print("  espía y curioso solo vieron la nota marcador")
 
         # Guardado: cada uno baja los suyos; tercero, ninguno;
-        # curioso amplio solo la nota, con pista auth.
+        # curioso amplio solo la nota, sin pista auth (REQ amplio
+        # anónimo en silencio tras ndart c8f3c63).
         evs, _ = beto.pedir({"kinds": [4], "#p": [beto.claves.publica]})
         assert [e["id"] for e in evs] == [dm1["id"]], evs
         evs, _ = espia.pedir({"kinds": [4]})
         assert evs == [], evs
         evs, eose = curioso.pedir({})
         assert [e["id"] for e in evs] == [marcador["id"]], evs
-        assert "auth" in eose[2], eose
+        assert "auth" not in eose[2], eose
         beto.ws.enviar(["COUNT", "cb", {"kinds": [4]}])
         m = beto.ws.recibir()
         assert m[0] == "COUNT" and m[2]["count"] == 2, m
         espia.ws.enviar(["COUNT", "ce", {"kinds": [4]}])
         m = espia.ws.recibir()
         assert m[0] == "COUNT" and m[2]["count"] == 0, m
-        print("  guardado tras el portón: beto 2, espía 0, EOSE auth")
+        print("  guardado tras el portón: beto 2, espía 0, EOSE sin auth")
 
         payload = cifrar_dm(ana, beto, "no debería entrar")
         invalidos = [
