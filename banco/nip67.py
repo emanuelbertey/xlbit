@@ -1,4 +1,4 @@
-"""Banco Python NIP-67: EOSE finish/more/auth.
+"""Banco Python NIP-67: EOSE more/auth; completo sin pista.
 
 Comportamiento tras ndart c8f3c63 (corrección auditoría
 nostr.watch): un REQ amplio o solo público anónimo se sirve en
@@ -38,7 +38,7 @@ def main():
         for i in range(3):
             assert yo.publicar(crear_evento(yo.claves, f"n{i}"))[2] is True
         evs, eose = yo.pedir({"kinds": [1]})
-        assert len(evs) == 3 and eose[2] == ["finish"], eose
+        assert len(evs) == 3 and len(eose) == 2, eose  # completo: EOSE NIP-01 de 2 elementos
         evs, eose = yo.pedir({"kinds": [1], "limit": 2})
         assert len(evs) == 2 and "more" in eose[2], eose
 
@@ -53,7 +53,7 @@ def main():
         anon.ws.enviar(["REQ", "amplio", {}])
         mensajes, eventos, eose = recolectar(anon, "amplio")
         assert all(m[0] != "AUTH" for m in mensajes), mensajes
-        assert eose[0] == "EOSE" and "auth" not in eose[2], eose
+        assert eose[0] == "EOSE" and (len(eose) < 3 or "auth" not in eose[2]), eose
         assert eventos and all(e["kind"] != 1059 for e in eventos), eventos
         anon.ws.enviar(["CLOSE", "amplio"])
 
