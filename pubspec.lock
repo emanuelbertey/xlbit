@@ -212,10 +212,12 @@ packages:
   ndart:
     dependency: "direct main"
     description:
-      path: "../ndart"
-      relative: true
-    source: path
-    version: "0.0.2"
+      path: "."
+      ref: main
+      resolved-ref: "8176a8930483ac16b78670530f2a0bd33f32265a"
+      url: "https://github.com/emanuelbertey/ndart.git"
+    source: git
+    version: "0.0.3"
   node_preamble:
     dependency: transitive
     description:
