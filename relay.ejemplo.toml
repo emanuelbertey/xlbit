@@ -25,6 +25,14 @@ url = ""
 admins = []
 # Dificultad PoW mínima NIP-13 exigida a cada EVENT (0 = no exige).
 pow_minimo = 0
+# NIPs experimentales, apagados por defecto, se habilitan de a
+# uno por nombre. Solo los listados se sirven y se declaran en
+# NIP-11; un nombre desconocido avisa al arrancar y se ignora.
+# Hoy: "nip-0a" (PAKRR, registros de relays de escritura,
+# borrador PR #2582: paquetes firmados kind 20007 y gateway
+# local PUT/GET /<npub>; sin DHT nostrline). Vacío = nada.
+experimental = []
+# experimental = ["nip-0a"]
 
 [cache]
 # Cada cache con SU presupuesto en MB y desalojo LRU por bytes
