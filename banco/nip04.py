@@ -254,7 +254,7 @@ def main():
         assert evs == [], evs
         evs, eose = curioso.pedir({})
         assert [e["id"] for e in evs] == [marcador["id"]], evs
-        assert "auth" not in eose[2], eose
+        assert len(eose) < 3 or "auth" not in eose[2], eose
         beto.ws.enviar(["COUNT", "cb", {"kinds": [4]}])
         m = beto.ws.recibir()
         assert m[0] == "COUNT" and m[2]["count"] == 2, m

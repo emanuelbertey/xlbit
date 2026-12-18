@@ -3,9 +3,11 @@
 Ana publica perfil kind 0 completo (display_name/website/
 banner/bot/birthday, llega en vivo), Beto con birthday
 parcial y campos deprecados; nota con t minúscula + r web
-por #t; estado 30315 con r spotify: (sentido NIP-38).
+por #t; nota con t en mayúscula aceptada e indexada en
+minúsculas (#t en minúscula la encuentra, ndart 0c7ef95);
+estado 30315 con r spotify: (sentido NIP-38).
 Rechazos: kind 0 no JSON, website no URL, bot no booleano,
-birthday mes 13 / 30 de febrero, t con mayúscula, r no http.
+birthday mes 13 / 30 de febrero, r no http.
 NIP-11 declara 24 (con 65/66 declarados).
 
 Uso: python3 banco/nip24.py
@@ -68,6 +70,16 @@ def main():
         assert {e["id"] for e in evs} == {nota["id"]}, evs
         print(f"  nota por #t: {len(evs)}")
 
+        # t con mayúscula: se acepta y se indexa en minúsculas,
+        # así #t en minúscula encuentra el evento (ndart 0c7ef95).
+        nota_mayus = crear_evento(
+            ana.claves, "esto es #Bitcoin", kind=1,
+            creado=ahora + 4, tags=[["t", "Bitcoin"]])
+        assert ana.publicar(nota_mayus)[2] is True
+        evs, _ = lector.pedir({"kinds": [1], "#t": ["bitcoin"]})
+        assert {e["id"] for e in evs} == {nota_mayus["id"]}, evs
+        print("  t con mayúscula aceptada, #t bitcoin la encuentra")
+
         estado = crear_evento(
             ana.claves, "Intergalactic", kind=30315,
             creado=ahora + 3,
@@ -81,7 +93,6 @@ def main():
             ("birthday mes 13", 0, '{"birthday": {"month": 13}}', []),
             ("birthday 30 de febrero", 0,
              '{"birthday": {"year": 1990, "month": 2, "day": 30}}', []),
-            ("t con mayúscula", 1, "hola", [["t", "Nostr"]]),
             ("r no http", 1, "hola", [["r", "example.com"]]),
         ]
         for i, (nombre, kind, content, tags) in enumerate(invalidos):
