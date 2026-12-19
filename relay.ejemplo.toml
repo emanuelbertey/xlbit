@@ -149,3 +149,15 @@ wss_puerto = 443
 [database]
 encryption = "none"
 key_env = "NDART_DB_KEY"
+
+# Moderación: baneos que se cargan al arrancar en las
+# listas NIP-86. Pubkeys en npub o hex, eventos en note o
+# hex; una entrada inválida avisa y se ignora. Sacar la
+# línea NO desbanea solo: queda en la base. Desbaneá con
+# la consola (unban) y sacá la línea. En la consola del
+# relay andando: help, ip_list, nip_list, stats,
+# npub_stats, ban_list, ban, unban.
+[moderation]
+banned_pubkeys = []
+banned_events = []
+disallowed_kinds = []

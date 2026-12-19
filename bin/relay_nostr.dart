@@ -264,7 +264,17 @@ Future<void> _correr(List<String> args,
     await vigilante.iniciar();
   }
   stdout.writeln('Ctrl+C para detener.');
+  // Consola interactiva en stdin (help, ip_list, nip_list,
+  // stats, npub_stats, ban_list, ban, unban): datos de la
+  // sesión en memoria, sin guardar en disco. Solo con
+  // terminal real.
+  final consola =
+      stdin.hasTerminal ? attachRelayConsole(relay.session) : null;
+  if (consola != null) {
+    stdout.writeln('consola: escribí help para ver los comandos');
+  }
   await ProcessSignal.sigint.watch().first;
+  await consola?.cancel();
   vigilante?.detener();
   duckdns?.detener();
   certificado?.detener();
