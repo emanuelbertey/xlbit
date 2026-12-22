@@ -34,7 +34,12 @@ def main():
         molesto, lector = Cliente(url), Cliente(url)
         ahora = int(time.time())
 
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [31992, 9]}])
+        # Filtros acotados a los autores del test: la DB de la
+        # auditoría 100 usuarios no está vacía.
+        autores = [servicio.claves.publica,
+                   usuaria.claves.publica]
+        lector.ws.enviar(["REQ", "vivo", {"kinds": [31992, 9],
+                                          "authors": autores}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         def tags_ban(titulo):
@@ -125,7 +130,8 @@ def main():
             assert ok[2] is False and "NIP-CD" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [31992]})
+        evs, _ = lector.pedir({"kinds": [31992],
+                               "authors": autores})
         assert [e["id"] for e in evs] == [def2["id"]], evs
         print("  guardada solo la definición válida")
 

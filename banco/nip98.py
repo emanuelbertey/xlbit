@@ -16,7 +16,12 @@ from claves import Claves  # noqa: E402
 from evento import crear_evento  # noqa: E402
 from relay_local import Cliente, arrancar_relay, info11  # noqa: E402
 
-ADMIN = Claves()
+# Contra un relay ya corriendo (auditoría 100 usuarios, DB
+# persistente) el harness fija el admin por entorno y arranca
+# nostr+c con NOSTRC_ADMINS=<su pública>; sin entorno, admin
+# aleatorio y RELAY_ADMINS como siempre (igual que NIP-86).
+_priv = os.environ.get("BANCO_NIP86_ADMIN_PRIV")
+ADMIN = Claves(int(_priv, 16)) if _priv else Claves()
 CUERPO = json.dumps({"method": "supportedmethods", "params": []}).encode()
 
 

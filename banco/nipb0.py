@@ -24,7 +24,11 @@ def main():
     try:
         ana, beto, lector = Cliente(url), Cliente(url), Cliente(url)
         ahora = int(time.time())
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [39701, 1111]}])
+        # Filtros acotados a los autores del test: la DB de la
+        # auditoría 100 usuarios no está vacía.
+        autores = [ana.claves.publica, beto.claves.publica]
+        lector.ws.enviar(["REQ", "vivo", {"kinds": [39701, 1111],
+                                          "authors": autores}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         def en_vivo(autor, ev):
@@ -71,11 +75,12 @@ def main():
                   ["title", "Blog insights by Alice"],
                   ["t", "post"]])
         assert ana.publicar(editado)[2] is True
-        evs, _ = lector.pedir({"kinds": [39701],
+        evs, _ = lector.pedir({"kinds": [39701], "authors": autores,
                                "#d": ["alice.blog/post"]})
         assert {e["id"] for e in evs} == {editado["id"],
                                           de_beto["id"]}, evs
-        evs, _ = lector.pedir({"kinds": [39701], "#t": ["archivo"]})
+        evs, _ = lector.pedir({"kinds": [39701], "#t": ["archivo"],
+                               "authors": autores})
         assert [e["id"] for e in evs] == [http["id"]], evs
         print("  edición reemplaza, filtros #d/#t")
 
@@ -102,7 +107,7 @@ def main():
             assert ok[2] is False and "NIP-B0" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [39701]})
+        evs, _ = lector.pedir({"kinds": [39701], "authors": autores})
         assert {e["id"] for e in evs} == {
             editado["id"], http["id"], de_beto["id"]}, evs
         assert marcador["id"] not in {e["id"] for e in evs}

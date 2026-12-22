@@ -23,7 +23,11 @@ def main():
     try:
         ana, beto, carla, lector = (Cliente(url) for _ in range(4))
         ahora = int(time.time())
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [24, 7, 1]}])
+        # Filtros acotados a los autores del test: la DB de la
+        # auditoría 100 usuarios no está vacía.
+        autores = [ana.claves.publica, beto.claves.publica]
+        lector.ws.enviar(["REQ", "vivo", {"kinds": [24, 7, 1],
+                                          "authors": autores}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         def en_vivo(autor, ev):
@@ -88,7 +92,7 @@ def main():
             assert ok[2] is False and "NIP-A4" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [24]})
+        evs, _ = lector.pedir({"kinds": [24], "authors": autores})
         assert {e["id"] for e in evs} == {
             aviso["id"], grupal["id"], cita["id"]}, evs
         print("  guardados solo los válidos")

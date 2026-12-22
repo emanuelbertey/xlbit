@@ -25,7 +25,12 @@ def main():
     try:
         ana, beto, carla, lector = (Cliente(url) for _ in range(4))
         ahora = int(time.time())
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [11, 1111]}])
+        # Filtros acotados a los autores del test: la DB de la
+        # auditoría 100 usuarios no está vacía.
+        autores = [ana.claves.publica, beto.claves.publica,
+                   carla.claves.publica]
+        lector.ws.enviar(["REQ", "vivo", {"kinds": [11, 1111],
+                                          "authors": autores}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         def en_vivo(autor, ev):
@@ -67,14 +72,15 @@ def main():
         lector.ws.enviar(["CLOSE", "vivo"])
         print("  hilo/sin título/con tags/respuestas en vivo")
 
-        evs, _ = lector.pedir({"kinds": [11]})
+        evs, _ = lector.pedir({"kinds": [11], "authors": autores})
         assert {e["id"] for e in evs} == {
             hilo["id"], sin_titulo["id"], con_tags["id"]}, evs
         evs, _ = lector.pedir({"kinds": [1111],
                                "#E": [hilo["id"]]})
         assert {e["id"] for e in evs} == {
             respuesta["id"], anidada["id"]}, evs
-        evs, _ = lector.pedir({"kinds": [11], "#t": ["nostr"]})
+        evs, _ = lector.pedir({"kinds": [11], "#t": ["nostr"],
+                               "authors": autores})
         assert [e["id"] for e in evs] == [con_tags["id"]], evs
         print("  REQ kinds [11], #E todo el hilo, #t")
 
@@ -95,7 +101,7 @@ def main():
             assert ok[2] is False and "NIP-7D" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [11]})
+        evs, _ = lector.pedir({"kinds": [11], "authors": autores})
         assert {e["id"] for e in evs} == {
             hilo["id"], sin_titulo["id"], con_tags["id"]}, evs
         print("  guardados solo los válidos")
