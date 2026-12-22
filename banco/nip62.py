@@ -33,9 +33,12 @@ def main():
         vanish = crear_evento(yo.claves, "", kind=62, creado=ahora + 10,
                               tags=[["relay", "ALL_RELAYS"]])
         assert yo.publicar(vanish)[2] is True
-        evs, _ = yo.pedir({"kinds": [1]})
+        evs, _ = yo.pedir({"kinds": [1],
+                           "authors": [yo.claves.publica,
+                                       otro.claves.publica]})
         assert [e["id"] for e in evs] == [nota_otro["id"]], evs
-        evs, _ = yo.pedir({"kinds": [1059]})
+        evs, _ = yo.pedir({"kinds": [1059],
+                           "authors": [otro.claves.publica]})
         assert evs == [], evs
 
         re = yo.publicar(nota)

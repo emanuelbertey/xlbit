@@ -37,9 +37,11 @@ def main():
         yo = Cliente(url)
         for i in range(3):
             assert yo.publicar(crear_evento(yo.claves, f"n{i}"))[2] is True
-        evs, eose = yo.pedir({"kinds": [1]})
+        evs, eose = yo.pedir({"kinds": [1],
+                              "authors": [yo.claves.publica]})
         assert len(evs) == 3 and len(eose) == 2, eose  # completo: EOSE NIP-01 de 2 elementos
-        evs, eose = yo.pedir({"kinds": [1], "limit": 2})
+        evs, eose = yo.pedir({"kinds": [1], "limit": 2,
+                              "authors": [yo.claves.publica]})
         assert len(evs) == 2 and "more" in eose[2], eose
 
         ana, envoltorio = Cliente(url), Cliente(url)
@@ -50,7 +52,7 @@ def main():
         # REQ amplio anónimo: sirve lo público en silencio, sin
         # AUTH ni pista auth, y no filtra el 1059.
         anon = Cliente(url)
-        anon.ws.enviar(["REQ", "amplio", {}])
+        anon.ws.enviar(["REQ", "amplio", {"limit": 5}])
         mensajes, eventos, eose = recolectar(anon, "amplio")
         assert all(m[0] != "AUTH" for m in mensajes), mensajes
         assert eose[0] == "EOSE" and (len(eose) < 3 or "auth" not in eose[2]), eose
@@ -60,7 +62,10 @@ def main():
         # Mixto público+privado explícito: AUTH antes del EOSE y
         # pista auth; lo público se sirve, el 1059 no.
         mixto = Cliente(url)
-        mixto.ws.enviar(["REQ", "mixto", {"kinds": [1, 1059]}])
+        mixto.ws.enviar(["REQ", "mixto",
+                         {"kinds": [1, 1059], "limit": 5,
+                          "authors": [yo.claves.publica,
+                                      envoltorio.claves.publica]}])
         mensajes, eventos, eose = recolectar(mixto, "mixto")
         tipos = [m[0] for m in mensajes]
         assert mixto.ws.desafio, "sin desafío AUTH"

@@ -49,7 +49,9 @@ def main():
         ahora = int(time.time())
 
         lector.ws.enviar(["REQ", "nutzaps",
-                          {"kinds": [10019, 9321, 7376]}])
+                          {"kinds": [10019, 9321, 7376],
+                           "authors": [ana.claves.publica,
+                                       beto.claves.publica]}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         nota = crear_evento(beto.claves, "gran idea", kind=1,
@@ -183,7 +185,9 @@ def main():
                              creado=ahora + 30 + i, tags=tags)
             ok = autor.publicar(e)
             assert ok[2] is False and nip in ok[3], (i, ok)
-        evs, _ = ana.pedir({"kinds": [10019, 9321, 7376]})
+        evs, _ = ana.pedir({"kinds": [10019, 9321, 7376],
+                           "authors": [ana.claves.publica,
+                                       beto.claves.publica]})
         assert {e["id"] for e in evs} == {
             info2["id"], nutzap["id"], cobro["id"]}, evs
         print(f"  {len(rechazos)} rechazos sin guardar: OK")

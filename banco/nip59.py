@@ -62,7 +62,8 @@ def main():
         assert pub.publicar(efimero)[2] is True
         m = ana.ws.recibir()
         assert m[0] == "EVENT" and m[2]["id"] == efimero["id"], m
-        evs, _ = beto.pedir({"kinds": [1]})
+        evs, _ = beto.pedir({"kinds": [1],
+                            "authors": [beto.claves.publica]})
         assert evs == [], evs  # el 21059 en vivo no le llegó
         ana.ws.enviar(["CLOSE", "vivo-ana"])
         beto.ws.enviar(["CLOSE", "vivo-beto"])
