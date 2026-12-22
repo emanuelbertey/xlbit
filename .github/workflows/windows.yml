@@ -38,8 +38,28 @@ jobs:
           dart build cli -t bin/relay_nostr.dart -o build/windows
           # Sin la DLL de nostr+c el artifact caería al
           # motor Dart en silencio: que el build falle acá.
-          $nostrc = Get-ChildItem build/windows/bundle/lib -Filter *nostrc*.dll
-          if (-not $nostrc) { throw "el bundle no trae libnostrc.dll (motor nostr+c)" }
+          # Native assets bundlea las DLL con nombre = sha256
+          # del binario: 3e0a5fcc...dll ES libnostrc (motor
+          # nostr+c) y la otra hash es ndart_native
+          # (secp256k1+yyjson). El exe las carga por ese
+          # nombre hash, quedan. Pero el artifact también
+          # trae copias con nombre claro, identificadas por
+          # sha256 contra los manifiestos de ndart en la
+          # pub cache, para que se vea qué es cada lib.
+          $manifiestos = Get-ChildItem "$env:LOCALAPPDATA\Pub\Cache\git\cache" -Recurse -Filter nostrc_binaries.yaml -ErrorAction SilentlyContinue
+          if (-not $manifiestos) { $manifiestos = Get-ChildItem "$HOME\.pub-cache" -Recurse -Filter nostrc_binaries.yaml -ErrorAction SilentlyContinue }
+          $textoNostrc = ($manifiestos | Get-Content -Raw) -join "`n"
+          $shaNostrc = [regex]::Match($textoNostrc, 'windows-x64:\s+url: \S+\s+sha256: ([0-9a-f]{64})').Groups[1].Value
+          if (-not $shaNostrc) { throw "no se encontró el sha256 windows de libnostrc en el manifiesto" }
+          $dllNostrc = Get-ChildItem build/windows/bundle/lib -Filter "$shaNostrc*.dll"
+          if (-not $dllNostrc) { throw "el bundle no trae libnostrc (sha $shaNostrc)" }
+          Copy-Item $dllNostrc.FullName build/windows/bundle/lib/libnostrc.dll
+          Copy-Item $dllNostrc.FullName build/windows/bundle/bin/libnostrc.dll
+          foreach ($dll in Get-ChildItem build/windows/bundle/lib -Filter *.dll) {
+            if ($dll.Name -match '^[0-9a-f]{32}' -and $dll.Name -notlike "$shaNostrc*") {
+              Copy-Item $dll.FullName build/windows/bundle/lib/ndart_native.dll
+            }
+          }
           Get-ChildItem build/windows/bundle/lib | Format-Table Name, Length
           Move-Item build/windows/bundle/* build/windows/
           Remove-Item build/windows/bundle
