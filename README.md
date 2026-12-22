@@ -29,7 +29,12 @@ variable `NDART_ENGINE`). Si la libnostrc no está para la
 plataforma o el cifrado ChaCha20 de la base está activo (el
 motor C no cifra su almacén), cae solo al motor Dart +
 SQLite con aviso en el log: nunca deja de arrancar por el
-motor. Los dos motores guardan datos separados y no leen
+motor. El artifact de Windows trae solo dos DLL con nombre
+claro: `libnostrc.dll` junto al exe y `sqlite3mc.dll` en
+`lib/`; sin DLLs con nombre hash ni la lib nativa de
+secp256k1/yyjson del motor Dart (sin ella ese motor usa su
+implementación Dart pura, más lenta pero con el mismo
+comportamiento). Los dos motores guardan datos separados y no leen
 los eventos del otro. La consola interactiva y la
 publicación propia NIP-65/66 (`auto_push`) son del motor
 Dart: con nostr+c no corren y el log lo avisa. La capa de

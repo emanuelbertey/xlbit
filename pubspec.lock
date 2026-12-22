@@ -214,7 +214,7 @@ packages:
     description:
       path: "."
       ref: main
-      resolved-ref: "6824b28ef44b346e242d3446623ecef8a40b2afa"
+      resolved-ref: e3ff1af43d5753034f44dfc3f53b574c9917432a
       url: "https://github.com/emanuelbertey/ndart.git"
     source: git
     version: "0.1.0"
