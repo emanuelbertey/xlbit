@@ -49,11 +49,15 @@ def main():
 
         # Curioso amplio sin auth y espía autenticado como tercero:
         # ninguno es destinatario, ninguno recibe el 24133.
-        curioso.ws.enviar(["REQ", "amplio", {}])
+        curioso.ws.enviar(["REQ", "amplio",
+                           {"authors": [cliente.claves.publica,
+                                        firmante.claves.publica]}])
         assert curioso.ws.recibir()[0] == "EOSE"
         espia.desafiar()
         espia.autenticar()
-        espia.ws.enviar(["REQ", "espia", {"kinds": [24133, 1]}])
+        espia.ws.enviar(["REQ", "espia", {"kinds": [24133, 1],
+                         "authors": [cliente.claves.publica,
+                                     firmante.claves.publica]}])
         assert espia.ws.recibir()[0] == "EOSE"
 
         for quien, sub in ((firmante, "firmante"),
@@ -137,9 +141,13 @@ def main():
         print(f"  sign_event ida y vuelta, nota firmada {firmada['id']}")
 
         # Efímero: nada guardado.
-        evs, _ = firmante.pedir({"kinds": [24133]})
+        evs, _ = firmante.pedir({"kinds": [24133],
+                                 "authors": [cliente.claves.publica,
+                                             firmante.claves.publica]})
         assert evs == [], evs
-        firmante.ws.enviar(["COUNT", "c1", {"kinds": [24133]}])
+        firmante.ws.enviar(["COUNT", "c1", {"kinds": [24133],
+                            "authors": [cliente.claves.publica,
+                                        firmante.claves.publica]}])
         m = firmante.ws.recibir()
         assert m[0] == "COUNT" and m[2]["count"] == 0, m
         print("  REQ posterior vacío y COUNT 0: efímero no guardado")

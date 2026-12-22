@@ -84,9 +84,12 @@ def correr(url):
     ana.publicar(crear_evento(ana.claves, "el mate amargo"))
     ana.publicar(crear_evento(ana.claves, "mate mate mate"))
     ana.publicar(crear_evento(ana.claves, "cafe con leche"))
-    assert lector.buscar({"search": "MATE"}) == ["mate mate mate", "el mate amargo"]
-    assert lector.buscar({"search": "mate amargo"}) == ["el mate amargo"]
-    assert lector.buscar({"search": "inexistente"}) == []
+    assert lector.buscar({"search": "MATE",
+                          "authors": [ana.claves.publica]}) == ["mate mate mate", "el mate amargo"]
+    assert lector.buscar({"search": "mate amargo",
+                          "authors": [ana.claves.publica]}) == ["el mate amargo"]
+    assert lector.buscar({"search": "inexistente",
+                          "authors": [ana.claves.publica]}) == []
     lector.ws.enviar(["REQ", "malo", {"search": 42}])
     m = lector.ws.recibir()
     print(f"  search mal tipado -> {m}")

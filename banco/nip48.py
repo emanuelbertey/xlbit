@@ -25,7 +25,9 @@ def main():
         ana, beto, lector = (Cliente(url) for _ in range(3))
         ahora = int(time.time())
 
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [1, 30023]}])
+        lector.ws.enviar(["REQ", "vivo", {"kinds": [1, 30023],
+                          "authors": [ana.claves.publica,
+                                      beto.claves.publica]}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         validos = []
@@ -72,7 +74,9 @@ def main():
         assert beto.publicar(comun)[2] is True
         validos.append(comun["id"])
 
-        evs, _ = lector.pedir({"kinds": [1, 30023]})
+        evs, _ = lector.pedir({"kinds": [1, 30023],
+                               "authors": [ana.claves.publica,
+                                           beto.claves.publica]})
         assert {e["id"] for e in evs} == set(validos), evs
         print(f"  REQ kinds 1/30023: {len(validos)} guardados")
 
@@ -106,7 +110,9 @@ def main():
             assert ok[2] is False and "NIP-48" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [1, 30023]})
+        evs, _ = lector.pedir({"kinds": [1, 30023],
+                               "authors": [ana.claves.publica,
+                                           beto.claves.publica]})
         assert {e["id"] for e in evs} == set(validos), evs
         print(f"  guardados solo los {len(validos)} válidos")
 

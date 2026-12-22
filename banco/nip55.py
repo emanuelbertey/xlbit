@@ -247,7 +247,8 @@ def main():
     proc, url_relay = arrancar_relay()
     try:
         autor, lector = Cliente(url_relay), Cliente(url_relay)
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [1]}])
+        lector.ws.enviar(["REQ", "vivo", {"kinds": [1],
+                          "authors": [ana.user_pubkey]}])
         assert lector.ws.recibir()[0] == "EOSE"
         nota = json.loads(ana.atender("sign_event", json.dumps({
             "created_at": int(time.time()), "kind": 1,

@@ -54,12 +54,16 @@ def main():
         assert m[0] == "CLOSED" and "auth-required" in m[2], m
         print(f"  REQ 23194 sin auth -> {m}")
 
-        curioso.ws.enviar(["REQ", "amplio", {}])
+        curioso.ws.enviar(["REQ", "amplio",
+                           {"authors": [cliente.claves.publica,
+                                        servicio.claves.publica]}])
         assert curioso.ws.recibir()[0] == "EOSE"
         espia.desafiar()
         espia.autenticar()
         espia.ws.enviar(["REQ", "espia",
-                         {"kinds": [23194, 23195, 23197, 1]}])
+                         {"kinds": [23194, 23195, 23197, 1],
+                          "authors": [cliente.claves.publica,
+                                      servicio.claves.publica]}])
         assert espia.ws.recibir()[0] == "EOSE"
         for quien, sub, kinds in (
                 (servicio, "servicio", [23194]),
@@ -156,9 +160,13 @@ def main():
             == "payment_received"
 
         # Efímeros: nada privado guardado.
-        evs, _ = servicio.pedir({"kinds": [23194, 23195, 23197]})
+        evs, _ = servicio.pedir({"kinds": [23194, 23195, 23197],
+                                 "authors": [cliente.claves.publica,
+                                             servicio.claves.publica]})
         assert evs == [], evs
-        servicio.ws.enviar(["COUNT", "c1", {"kinds": [23194]}])
+        servicio.ws.enviar(["COUNT", "c1", {"kinds": [23194],
+                            "authors": [cliente.claves.publica,
+                                        servicio.claves.publica]}])
         m = servicio.ws.recibir()
         assert m[0] == "COUNT" and m[2]["count"] == 0, m
         print("  REQ posterior vacío y COUNT 0: efímeros no guardados")
