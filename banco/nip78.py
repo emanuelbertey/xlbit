@@ -83,7 +83,9 @@ def main():
 
         # En vivo tampoco: Beto suscripto a 78/1 solo recibe la
         # nota pública posterior, no el 78 nuevo de Ana.
-        beto.ws.enviar(["REQ", "vivo", {"kinds": [78, 1]}])
+        beto.ws.enviar(["REQ", "vivo",
+                        {"kinds": [78, 1],
+                         "authors": [ana.claves.publica]}])
         assert beto.ws.recibir()[0] == "EOSE"
         vivo78 = crear_evento(ana.claves, "dato vivo", kind=78,
                               creado=ahora + 10,

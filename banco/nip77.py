@@ -27,7 +27,8 @@ def main():
         mios = en_relay[:20] + solo_cliente
         neg = Negentropy([(e["created_at"], bytes.fromhex(e["id"]))
                           for e in mios])
-        yo.ws.enviar(["NEG-OPEN", "sync1", {"kinds": [1]},
+        yo.ws.enviar(["NEG-OPEN", "sync1",
+                      {"kinds": [1], "authors": [yo.claves.publica]},
                       neg.initiate().hex()])
         have, need = set(), set()
         for _ in range(20):

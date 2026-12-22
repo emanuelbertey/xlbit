@@ -26,7 +26,9 @@ def main():
         ana, beto, lector = (Cliente(url) for _ in range(3))
         ahora = int(time.time())
 
-        lector.ws.enviar(["REQ", "objetivos", {"kinds": [9041]}])
+        autores = [ana.claves.publica, beto.claves.publica]
+        lector.ws.enviar(["REQ", "objetivos",
+                          {"kinds": [9041], "authors": autores}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         completo = crear_evento(
@@ -66,10 +68,12 @@ def main():
         assert ana.publicar(articulo)[2] is True
 
         for filtro, esperado in (
-                ({"kinds": [9041]}, {completo["id"], minimo["id"]}),
+                ({"kinds": [9041], "authors": autores},
+                 {completo["id"], minimo["id"]}),
                 ({"kinds": [9041], "authors": [ana.claves.publica]},
                  {completo["id"]}),
-                ({"kinds": [30023]}, {articulo["id"]})):
+                ({"kinds": [30023], "authors": autores},
+                 {articulo["id"]})):
             evs, _ = lector.pedir(filtro)
             assert {e["id"] for e in evs} == esperado, (filtro, evs)
         print("  filtros kind/autor y artículo con goal: OK")
@@ -105,7 +109,7 @@ def main():
             assert ok[2] is False and "NIP-75" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [9041]})
+        evs, _ = lector.pedir({"kinds": [9041], "authors": autores})
         assert {e["id"] for e in evs} == {
             completo["id"], minimo["id"]}, evs
 
