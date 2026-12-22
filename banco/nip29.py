@@ -58,7 +58,7 @@ def main():
         ok = beto.publicar(ev(beto, 9, "hola sin ser miembro"))
         assert ok[2] is False and "restricted:" in ok[3], ok
         ok = beto.publicar(ev(beto, 9021, "quiero entrar"))
-        assert ok[2] is False and "cerrado" in ok[3], ok
+        assert ok[2] is False and ("cerrado" in ok[3] or "closed" in ok[3]), ok
 
         ok = ana.publicar(ev(ana, 9009, "", [["code", "secreto-123"]]))
         assert ok[2] is True, ok

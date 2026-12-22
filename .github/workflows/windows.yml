@@ -25,12 +25,22 @@ jobs:
           dart analyze lib bin test
           dart test
       - name: Compilar ejecutable Windows
-        # dart build cli, no dart compile exe: el paquete
-        # sqlite3 usa build hooks y compile exe los rechaza.
-        # El bundle trae bin/ (exe) y lib/ (sqlite3.dll).
+        # dart build cli, no dart compile exe: sqlite3 y
+        # ndart usan build hooks y compile exe los rechaza.
+        # El bundle trae bin/ (exe) y lib/ (sqlite3.dll y
+        # libnostrc.dll, el motor nostr+c por defecto: el
+        # hook de la dependencia ndart la descarga de la
+        # release de nostr-c, verifica su sha256 contra el
+        # manifiesto y la bundlea como code asset, sin
+        # pasos manuales en la máquina de Emanuel).
         shell: pwsh
         run: |
           dart build cli -t bin/relay_nostr.dart -o build/windows
+          # Sin la DLL de nostr+c el artifact caería al
+          # motor Dart en silencio: que el build falle acá.
+          $nostrc = Get-ChildItem build/windows/bundle/lib -Filter *nostrc*.dll
+          if (-not $nostrc) { throw "el bundle no trae libnostrc.dll (motor nostr+c)" }
+          Get-ChildItem build/windows/bundle/lib | Format-Table Name, Length
           Move-Item build/windows/bundle/* build/windows/
           Remove-Item build/windows/bundle
           Rename-Item build/windows/bin/relay_nostr.exe ndart.exe

@@ -131,7 +131,8 @@ def main():
         assert evs == [], evs
         zombie = direccionable(ana, "zombie", ahora + 65)
         ok = ana.publicar(zombie)
-        assert ok[2] is False and "borrado" in ok[3], ok
+        assert ok[2] is False and ("borrado" in ok[3]
+                                   or "deleted" in ok[3]), ok
         renacida = direccionable(ana, "renacida", ahora + 71)
         assert ana.publicar(renacida)[2] is True
         evs, _ = lector.pedir({"kinds": [KIND],

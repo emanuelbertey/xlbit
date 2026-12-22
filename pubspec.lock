@@ -61,10 +61,10 @@ packages:
     dependency: transitive
     description:
       name: code_assets
-      sha256: "1ef22a0be3af9370bd9481ac76db114db92bfe75d5ca2b2d7bc911764478a4d9"
+      sha256: bf394f466ba9205f1812a0433b392d6af280f155f56651eda7c18cc32ed493b8
       url: "https://pub.dev"
     source: hosted
-    version: "2.2.0"
+    version: "1.2.1"
   collection:
     dependency: transitive
     description:
@@ -205,19 +205,19 @@ packages:
     dependency: transitive
     description:
       name: native_toolchain_c
-      sha256: "120b6fc66acd8a5ddeaeb1e59b78836bb3ec9919bd9d9dfb1e2401985710c2c0"
+      sha256: a1c26117c48cebe5677b0cf0e33a980a79a7c5577effc86f52e5a0d309cdcb60
       url: "https://pub.dev"
     source: hosted
-    version: "0.19.6"
+    version: "0.19.3"
   ndart:
     dependency: "direct main"
     description:
       path: "."
       ref: main
-      resolved-ref: fca8ce98cea9352210ca7f9a04eeafdc92cc3794
+      resolved-ref: "6824b28ef44b346e242d3446623ecef8a40b2afa"
       url: "https://github.com/emanuelbertey/ndart.git"
     source: git
-    version: "0.0.3"
+    version: "0.1.0"
   node_preamble:
     dependency: transitive
     description:
@@ -250,14 +250,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.3.0"
-  platform:
-    dependency: transitive
-    description:
-      name: platform
-      sha256: a36d119c13416516a7b5913fbe8af8531e11633d784c550b2125f76c758524ec
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.2.0"
   pool:
     dependency: transitive
     description:
@@ -274,14 +266,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.0"
-  process:
-    dependency: transitive
-    description:
-      name: process
-      sha256: "4242ba3508d37e01808bdf71ad1d5bb93a8d671bf2e7450e6b1b353fb0808891"
-      url: "https://pub.dev"
-    source: hosted
-    version: "5.0.6"
   pub_semver:
     dependency: transitive
     description:

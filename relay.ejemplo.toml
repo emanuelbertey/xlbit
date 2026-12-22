@@ -5,10 +5,44 @@
 # Precedencia: variables de entorno > relay.toml > defaults.
 # Los defaults de abajo son los del relay sin archivo.
 
+[engine]
+# Qué motor corre el relay. "nostr+c" (el default) corre el
+# relay nostr+c escrito en C vía FFI: la libnostrc
+# precompilada ya viene incluida en el build (verificada por
+# sha256 al compilar, binarios de las releases de nostr-c;
+# en tu máquina no se compila ni se descarga nada). Hay
+# binario para linux-x64, linux-arm64, windows-x64 y
+# android-arm64; en macOS todavía no (falta su backend
+# kqueue), y en cualquier plataforma sin binario el relay
+# cae solo al motor Dart y lo avisa al arrancar: nunca deja
+# de arrancar por el motor. "dart" fuerza el motor
+# Dart + SQLite de ndart.
+# Los motores guardan datos SEPARADOS y no leen los eventos
+# del otro: nostr+c guarda en "<ruta_sqlite>.nostrc/" (con
+# los defaults, relay.db.nostrc/), el motor Dart en el
+# archivo SQLite (relay.db). Cambiar de motor arranca con
+# los datos propios del otro.
+# Límites honestos del motor C hoy: declara sus propios NIPs
+# en su NIP-11; no cifra su almacén, así que
+# [database] encryption = "chacha20" fuerza el motor Dart
+# (con aviso al arrancar); la consola interactiva y la
+# publicación auto_push NIP-65/66 son del motor Dart y con
+# nostr+c no corren; [cache], [limites] y [moderation] de
+# abajo aplican al motor Dart (el C usa sus propios defaults
+# de hilos). Lo que sí pasa al motor C: la identidad del
+# relay, nombre/descripcion/icono_url/contacto/url/admins/
+# pow_minimo/privado de [servidor] y el puerto. La variable
+# NDART_ENGINE pisa esta clave.
+name = "nostr+c"
+
 [servidor]
 # Identidad declarada en NIP-11. El nombre/descripción/icono son
 # el valor inicial: NIP-86 (changerelayname, changedescription,
 # changeicon) los pisa en runtime mientras el relay corre.
+# Ojo con el motor nostr+c: nombre/descripción solo le pasan
+# si están escritos acá, y ahí quedan fijos (le ganan al RPC
+# NIP-86); si querés cambiarlos por NIP-86 con nostr+c, borrá
+# estas dos líneas y el motor declara los suyos.
 nombre = "ndart"
 software = "spacebit"
 version = "0.0.1"
@@ -33,16 +67,29 @@ pow_minimo = 0
 # local PUT/GET /<npub>; sin DHT nostrline). Vacío = nada.
 experimental = []
 # experimental = ["nip-0a"]
+# Puerta de eventos privados. privado = true (default): los
+# kinds privados (DMs, gift wraps, app data, borradores,
+# firma remota, wallet) se sirven, cuentan y difunden solo
+# a su dueño/destinatario autenticado (NIP-42), y app
+# data/borradores/protegidos solo se aceptan de su autor
+# autenticado. privado = false: los privados se comportan
+# como públicos, sin AUTH, como los relays que no los
+# protegen. Solo desarrollo y benchmark justo (el flag
+# --dev lo fuerza); cualquiera puede ver quién recibe
+# eventos privados y cuándo. Aplica a los dos motores.
+privado = true
 
 [cache]
 # Cada cache con SU presupuesto en MB y desalojo LRU por bytes
 # estimados: al llenarse se va el más viejo. Llenar uno no
-# desaloja de otro. Defaults suman 464 MB de caches compartidos
+# desaloja de otro. Defaults suman 504 MB de caches compartidos
 # (sin la cola de salida, que es por conexión): bajar todo a
 # ~128 MB o subir a GB es editar estos números.
 verificacion_mb = 32   # firmas (1/2) + tokens delegación (1/4) + puntos pubkey/isolate (1/4)
 grupos_mb = 128        # estados de grupo NIP-29 (3/4) + conjuntos ocultos (1/4), global
 conteos_mb = 16        # conteos exactos NIP-45
+consultas_mb = 32      # resultados REQ calientes, se invalidan con cualquier escritura
+cuckoo_mb = 8          # filtros cuckoo: ids conocidos + pubkeys baneadas
 preparadas_mb = 16     # sentencias SQLite preparadas (SELECTs + INSERT tags)
 cola_salida_mb = 16    # cola de salida POR conexión (consumidor lento se corta)
 sqlite_mb = 256        # cache de páginas de SQLite (PRAGMA cache_size)

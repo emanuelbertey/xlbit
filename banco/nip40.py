@@ -87,13 +87,13 @@ def correr(url):
     muerta = crear_evento(autor.claves, "ya venció",
                           tags=[["expiration", str(ahora - 10)]])
     ok = autor.publicar(muerta)
-    assert ok[2] is False and "expirado" in ok[3], ok
+    assert ok[2] is False and "expir" in ok[3], ok  # expired/expirado
 
     print("tag expiration mal formado: debe rechazar")
     rota = crear_evento(autor.claves, "tag roto",
                         tags=[["expiration", "mañana"]])
     ok = autor.publicar(rota)
-    assert ok[2] is False and "mal formado" in ok[3], ok
+    assert ok[2] is False and "expiration" in ok[3], ok
 
     print("vence en 2 s + eterna: entran y el lector las ve")
     vence = int(time.time()) + 2

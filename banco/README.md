@@ -6,6 +6,11 @@ socket y firma Schnorr BIP-340 en Python puro.
 
 ## Correr
 
+Los tests levantan el relay con `NDART_ENGINE=dart`: miden la
+conformidad completa del motor Dart. El ejecutable corre
+nostr+c por defecto; para probar un NIP contra el motor C,
+`NDART_ENGINE=nostr+c python3 banco/nipXX.py`.
+
 ```sh
 python3 banco/escenario.py                 # levanta el relay Dart solo
 python3 banco/escenario.py --usuarios 50 --mensajes 20

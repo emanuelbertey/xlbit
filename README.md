@@ -11,13 +11,34 @@ caída 443 → 8443, y ventana CLI que no se cierra sola en
 Windows. El banco Python de usuarios simulados (`banco/`)
 también vive acá.
 
-La lista de NIP de abajo es la del motor ndart. Las mejoras
-del motor se hacen en ndart y llegan acá solas al actualizar
-la dependencia; para desarrollo local, un
+La lista de NIP de abajo es la del motor Dart de ndart. Las
+mejoras del motor se hacen en ndart y llegan acá solas al
+actualizar la dependencia; para desarrollo local, un
 `pubspec_overrides.yaml` (fuera de Git) puede apuntar ndart
 a la copia de al lado (`path: ../ndart`).
 
-## El motor (ndart)
+## El motor: nostr+c por defecto, Dart de respaldo
+
+Como ndart, xlbit corre por defecto el motor **nostr+c**
+(escrito en C, vía FFI): la libnostrc precompilada ya viene
+incluida en el build de Windows (verificada por sha256 al
+compilar; en la máquina no se compila ni se descarga nada) y
+guarda sus datos en `<ruta_sqlite>.nostrc/`. Se elige con
+`[engine] name = "nostr+c" | "dart"` en `relay.toml` (o la
+variable `NDART_ENGINE`). Si la libnostrc no está para la
+plataforma o el cifrado ChaCha20 de la base está activo (el
+motor C no cifra su almacén), cae solo al motor Dart +
+SQLite con aviso en el log: nunca deja de arrancar por el
+motor. Los dos motores guardan datos separados y no leen
+los eventos del otro. La consola interactiva y la
+publicación propia NIP-65/66 (`auto_push`) son del motor
+Dart: con nostr+c no corren y el log lo avisa. La capa de
+casa (DuckDNS, Caddy, lego, UPnP, asistente) corre igual
+con los dos motores, y la identidad y los datos de
+`[servidor]` (nombre/descripción solo si están escritos en
+el TOML) pasan al motor C.
+
+## El motor Dart (ndart)
 
 Software `spacebit`, versión `0.0.1` (así se declara en NIP-11:
 `name: ndart`, `software: spacebit`, `version: 0.0.1`; el nombre

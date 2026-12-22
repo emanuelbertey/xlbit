@@ -1,4 +1,11 @@
-"""Levanta el relay Dart local para un test del banco y cliente base."""
+"""Levanta el relay local para un test del banco y cliente base.
+
+El banco prueba la conformidad completa del motor Dart
+(86 NIPs), así que arranca con NDART_ENGINE=dart salvo que
+el entorno o env_extra pidan otro motor: el default del
+ejecutable es nostr+c, que declara sus propios NIPs y no
+es lo que estos tests miden. Para correr un test contra el
+motor C: NDART_ENGINE=nostr+c python3 banco/nipXX.py."""
 import atexit
 import json
 import os
@@ -33,6 +40,7 @@ def arrancar_relay(env_extra=None):
     env = dict(os.environ, **{
         k: v.replace("{puerto}", str(puerto))
         for k, v in (env_extra or {}).items()})
+    env.setdefault("NDART_ENGINE", "dart")
     proc = subprocess.Popen(
         [dart, "run", "bin/relay_nostr.dart", str(puerto),
          os.path.join(tmp, "relay.db"), os.path.join(tmp, "identidad.key")],
