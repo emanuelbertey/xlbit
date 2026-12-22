@@ -13,7 +13,12 @@ from claves import Claves  # noqa: E402
 from evento import crear_evento  # noqa: E402
 from relay_local import Cliente, arrancar_relay, info11  # noqa: E402
 
-ADMIN = Claves()
+# Contra un relay ya corriendo (auditoría 100 usuarios, DB
+# persistente) el harness fija el admin por entorno y arranca
+# nostr+c con NOSTRC_ADMINS=<su pública>; sin entorno, admin
+# aleatorio y RELAY_ADMINS como siempre.
+_priv = os.environ.get("BANCO_NIP86_ADMIN_PRIV")
+ADMIN = Claves(int(_priv, 16)) if _priv else Claves()
 
 
 def rpc(url, metodo, params, quien=None):
@@ -49,7 +54,8 @@ def main():
         nota = crear_evento(yo.claves, "hola")
         assert yo.publicar(nota)[2] is True
         rpc(url, "banevent", [nota["id"], "malo"], ADMIN)
-        evs, _ = yo.pedir({"kinds": [1]})
+        evs, _ = yo.pedir({"kinds": [1],
+                           "authors": [yo.claves.publica]})
         assert evs == [], evs
 
         rpc(url, "disallowkind", [1], ADMIN)
@@ -71,7 +77,7 @@ def main():
         evs, _ = yo.pedir({"kinds": [13534]})
         assert any(t[0] == "member" and t[1] == yo.claves.publica
                    and len(t) > 2 and t[2] == "mod"
-                   for t in evs[0]["tags"]), evs
+                   for e in evs for t in e["tags"]), evs
         assert 86 in info11(url)["supported_nips"]
 
         rpc(url, "blockip", ["127.0.0.1", "prueba"], ADMIN)
@@ -80,6 +86,24 @@ def main():
             raise AssertionError("blockip no bloqueó")
         except urllib.error.HTTPError as e:
             assert e.code == 403, e.code
+        # Desbloquear para no envenenar una DB persistente: el
+        # RPC entra con X-Forwarded-For (peer loopback = proxy
+        # local, la IP real es la del header) y unblockip limpia.
+        cuerpo = json.dumps({"method": "unblockip",
+                             "params": ["127.0.0.1"]}).encode()
+        req = urllib.request.Request(
+            "http://" + url.removeprefix("ws://") + "/",
+            data=cuerpo, method="POST")
+        req.add_header("Content-Type", "application/nostr+json+rpc")
+        req.add_header("X-Forwarded-For", "192.0.2.1")
+        auth = crear_evento(ADMIN, "", kind=27235, tags=[
+            ["u", url], ["method", "POST"],
+            ["payload", hashlib.sha256(cuerpo).hexdigest()]])
+        req.add_header("Authorization", "Nostr " + base64.b64encode(
+            json.dumps(auth).encode()).decode())
+        with urllib.request.urlopen(req, timeout=10) as r:
+            assert r.status == 200, r.status
+        assert info11(url)["name"] == "mi relay"
         print("NIP-86 banco Python: OK")
     finally:
         proc.terminate(); proc.wait(timeout=10)

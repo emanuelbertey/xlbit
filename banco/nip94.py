@@ -26,7 +26,8 @@ def main():
         hash_archivo = "a" * 64
         infohash = "c" * 40
 
-        lector.ws.enviar(["REQ", "archivos", {"kinds": [1063]}])
+        lector.ws.enviar(["REQ", "archivos", {"kinds": [1063],
+                                              "authors": [ana.claves.publica]}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         completo = crear_evento(
@@ -64,9 +65,12 @@ def main():
             ])
         assert beto.publicar(minimo)[2] is True
 
-        for filtro in ({"kinds": [1063], "#x": [hash_archivo]},
-                       {"kinds": [1063], "#m": ["image/jpeg"]},
-                       {"kinds": [1063], "#i": [infohash]}):
+        for filtro in ({"kinds": [1063], "#x": [hash_archivo],
+                        "authors": [ana.claves.publica]},
+                       {"kinds": [1063], "#m": ["image/jpeg"],
+                        "authors": [ana.claves.publica]},
+                       {"kinds": [1063], "#i": [infohash],
+                        "authors": [ana.claves.publica]}):
             evs, _ = lector.pedir(filtro)
             assert {e["id"] for e in evs} == {completo["id"]}, (filtro, evs)
         print("  consultas #x/#m/#i: OK")
@@ -92,7 +96,8 @@ def main():
             assert ok[2] is False and "NIP-94" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [1063]})
+        evs, _ = lector.pedir({"kinds": [1063], "authors": [
+            ana.claves.publica, beto.claves.publica]})
         assert {e["id"] for e in evs} == {completo["id"], minimo["id"]}, evs
 
         nips = info11(url)["supported_nips"]

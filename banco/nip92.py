@@ -28,7 +28,8 @@ def main():
         video = "https://example.com/puerto.mp4"
         infohash = "c" * 40
 
-        lector.ws.enviar(["REQ", "notas", {"kinds": [1]}])
+        lector.ws.enviar(["REQ", "notas", {"kinds": [1],
+                                           "authors": [ana.claves.publica]}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         nota = crear_evento(
@@ -115,7 +116,8 @@ def main():
             assert ok[2] is False and "NIP-92" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [1]})
+        evs, _ = lector.pedir({"kinds": [1], "authors": [
+            ana.claves.publica, beto.claves.publica]})
         assert {e["id"] for e in evs} == {nota["id"], minima["id"]}, evs
 
         nips = info11(url)["supported_nips"]

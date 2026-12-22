@@ -31,7 +31,8 @@ def main():
         app, otra, ana, lector = (Cliente(url) for _ in range(4))
         ahora = int(time.time())
 
-        lector.ws.enviar(["REQ", "fichas", {"kinds": [31990]}])
+        lector.ws.enviar(["REQ", "fichas", {"kinds": [31990],
+                                           "authors": [app.claves.publica]}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         ficha = crear_evento(
@@ -87,12 +88,17 @@ def main():
         assert ana.publicar(nota)[2] is True
 
         for filtro, esperado in (
-                ({"kinds": [31989], "#d": ["31337"]},
+                ({"kinds": [31989], "#d": ["31337"],
+                  "authors": [ana.claves.publica]},
                  {recomendacion["id"]}),
-                ({"kinds": [31990], "#k": ["31337"]},
+                ({"kinds": [31990], "#k": ["31337"],
+                  "authors": [app.claves.publica, otra.claves.publica]},
                  {ficha["id"], minima["id"]}),
-                ({"kinds": [31990], "#k": ["30023"]}, {ficha["id"]}),
-                ({"kinds": [1]}, {nota["id"]})):
+                ({"kinds": [31990], "#k": ["30023"],
+                  "authors": [app.claves.publica, otra.claves.publica]},
+                 {ficha["id"]}),
+                ({"kinds": [1], "authors": [ana.claves.publica]},
+                 {nota["id"]})):
             evs, _ = lector.pedir(filtro)
             assert {e["id"] for e in evs} == esperado, (filtro, evs)
         print("  REQ 31989 #d y 31990 #k de la spec: OK")
@@ -139,9 +145,11 @@ def main():
             assert ok[2] is False and "NIP-89" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [31990]})
+        evs, _ = lector.pedir({"kinds": [31990], "authors": [
+            app.claves.publica, otra.claves.publica]})
         assert {e["id"] for e in evs} == {ficha["id"], minima["id"]}, evs
-        evs, _ = lector.pedir({"kinds": [31989]})
+        evs, _ = lector.pedir({"kinds": [31989],
+                               "authors": [ana.claves.publica]})
         assert {e["id"] for e in evs} == {recomendacion["id"]}, evs
 
         nips = info11(url)["supported_nips"]
