@@ -42,8 +42,8 @@ def main():
 
         # Pedir 24133 sin autenticar: AUTH + CLOSED auth-required.
         curioso.ws.enviar(["REQ", "sin-auth", {"kinds": [24133]}])
-        assert curioso.ws.recibir()[0] == "AUTH"
         m = curioso.ws.recibir()
+        assert curioso.ws.desafio, "sin desafío AUTH"
         assert m[0] == "CLOSED" and "auth-required" in m[2], m
         print(f"  REQ 24133 sin auth -> {m}")
 

@@ -53,14 +53,12 @@ class Cliente:
     def publicar_rechazado(self, evento):
         """Protegido sin autor autenticado: AUTH y OK auth-required."""
         self.ws.enviar(["EVENT", evento])
-        desafio = self.ws.recibir()
-        print(f"  protegido -> {desafio[0]}")
-        assert desafio[0] == "AUTH", desafio
         ok = self.ws.recibir()
+        assert self.ws.desafio, "sin desafío AUTH"
         print(f"  -> {ok}")
         assert ok[0] == "OK" and ok[1] == evento["id"] and ok[2] is False, ok
         assert ok[3].startswith("auth-required:"), ok
-        return desafio[1]
+        return self.ws.desafio
 
     def autenticar(self, desafio):
         ev = crear_evento(self.claves, "", kind=22242,

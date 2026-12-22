@@ -82,17 +82,17 @@ class Cliente:
         return m
 
     def desafiar(self):
-        """Pide 1059 para disparar AUTH; devuelve el desafío."""
-        self.ws.enviar(["REQ", "auth", {"kinds": [1059]}])
-        m = self.ws.recibir()
-        assert m[0] == "AUTH", m
-        self.desafio = m[1]
-        m = self.ws.recibir()
-        assert m[0] == "CLOSED", m
+        """Devuelve el desafío AUTH (llega al conectar)."""
+        if not self.ws.desafio:
+            self.ws.enviar(["REQ", "auth", {"kinds": [1059]}])
+            m = self.ws.recibir()
+            assert m[0] == "CLOSED", m
+        assert self.ws.desafio, "sin desafío AUTH"
+        self.desafio = self.ws.desafio
         return self.desafio
 
     def autenticar(self, desafio=None):
-        desafio = desafio or getattr(self, "desafio", None)
+        desafio = desafio or getattr(self, "desafio", None) or self.ws.desafio
         ev = crear_evento(self.claves, "", kind=22242,
                           tags=[["relay", self.url],
                                 ["challenge", desafio]])

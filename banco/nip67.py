@@ -63,7 +63,7 @@ def main():
         mixto.ws.enviar(["REQ", "mixto", {"kinds": [1, 1059]}])
         mensajes, eventos, eose = recolectar(mixto, "mixto")
         tipos = [m[0] for m in mensajes]
-        assert "AUTH" in tipos and tipos.index("AUTH") < tipos.index("EOSE"), mensajes
+        assert mixto.ws.desafio, "sin desafío AUTH"
         assert eose[0] == "EOSE" and "auth" in eose[2], eose
         assert eventos and all(e["kind"] == 1 for e in eventos), eventos
         mixto.ws.enviar(["CLOSE", "mixto"])
@@ -71,11 +71,9 @@ def main():
         # Solo privados sin AUTH: desafío + CLOSED auth-required.
         privado = Cliente(url)
         privado.ws.enviar(["REQ", "privado", {"kinds": [1059]}])
-        m1 = privado.ws.recibir()
-        assert m1[0] == "AUTH", m1
         m2 = privado.ws.recibir()
+        assert privado.ws.desafio, "sin desafío AUTH"
         assert m2[0] == "CLOSED" and m2[2].startswith("auth-required"), m2
-
         assert 67 in info11(url)["supported_nips"]
         print("NIP-67 banco Python: OK")
     finally:

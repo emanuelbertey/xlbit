@@ -51,8 +51,7 @@ def main():
         assert m[0] == "NEG-ERR" and m[2].startswith("closed:"), m
         yo.ws.enviar(["NEG-OPEN", "dm", {"kinds": [1059]}, "61"])
         m = yo.ws.recibir()
-        assert m[0] == "AUTH", m
-        m = yo.ws.recibir()
+        assert yo.ws.desafio, "sin desafío AUTH"
         assert m[0] == "NEG-ERR" and m[2].startswith("auth-required:"), m
         assert 77 in info11(url)["supported_nips"]
         print("NIP-77 banco Python: OK")

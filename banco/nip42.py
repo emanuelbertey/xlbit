@@ -85,6 +85,7 @@ class Cliente:
 
     def autenticar(self):
         r = self.pedir({"kinds": [1059]}, "auth")
+        self.desafio = self.ws.desafio
         assert isinstance(r, tuple) and r[0] == "CLOSED", r
         ev = crear_evento(self.claves, "", kind=22242,
                           tags=[["relay", "ws://127.0.0.1"],

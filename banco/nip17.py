@@ -89,7 +89,7 @@ class Cliente:
         assert isinstance(r, tuple) and r[0] == "CLOSED", r
         ev = crear_evento(self.claves, "", kind=22242,
                           tags=[["relay", "ws://127.0.0.1"],
-                                ["challenge", self.desafio]])
+                                ["challenge", self.ws.desafio]])
         self.ws.enviar(["AUTH", ev])
         ok = self.ws.recibir()
         print(f"  AUTH -> {ok}")

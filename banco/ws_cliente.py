@@ -18,6 +18,7 @@ class WsCliente:
         # clientes reales (navegador, dart:io) lo desactivan.
         self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.buf = b""
+        self.desafio = None  # desafío AUTH (NIP-42), llega al conectar
         clave = base64.b64encode(os.urandom(16)).decode()
         ruta = u.path or "/"
         self.sock.sendall((
@@ -90,7 +91,14 @@ class WsCliente:
             if opcode in (0, 1, 2):
                 fragmentos += carga
                 if b0 & 0x80:  # FIN
-                    return json.loads(fragmentos)
+                    m = json.loads(fragmentos)
+                    if m[0] == "AUTH":
+                        # Desafío al conectar (NIP-42): se guarda,
+                        # no es respuesta a lo que se pidió.
+                        self.desafio = m[1]
+                        fragmentos = b""
+                        continue
+                    return m
 
     def cerrar(self):
         try:

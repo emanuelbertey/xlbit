@@ -185,16 +185,16 @@ def main():
 
         # Pedir/contar/reconciliar kind 4 sin auth: auth-required.
         curioso.ws.enviar(["REQ", "sin-auth", {"kinds": [4]}])
-        assert curioso.ws.recibir()[0] == "AUTH"
         m = curioso.ws.recibir()
+        assert curioso.ws.desafio, "sin desafío AUTH"
         assert m[0] == "CLOSED" and "auth-required" in m[2], m
         curioso.ws.enviar(["COUNT", "c1", {"kinds": [4]}])
-        assert curioso.ws.recibir()[0] == "AUTH"
         m = curioso.ws.recibir()
+        assert curioso.ws.desafio, "sin desafío AUTH"
         assert m[0] == "CLOSED" and "auth-required" in m[2], m
         curioso.ws.enviar(["NEG-OPEN", "n1", {"kinds": [4]}, "61"])
-        assert curioso.ws.recibir()[0] == "AUTH"
         m = curioso.ws.recibir()
+        assert curioso.ws.desafio, "sin desafío AUTH"
         assert m[0] == "NEG-ERR" and "auth-required" in m[2], m
         print("  REQ/COUNT/NEG kind 4 sin auth -> auth-required")
 
