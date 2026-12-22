@@ -84,20 +84,20 @@ def correr(url):
     print("autor publica nota kind 1")
     nota = crear_evento(autor.claves, "borrame desde python")
     assert autor.publicar(nota)[2] is True
-    assert autor.pedir_ids({"kinds": [1]}) == [nota["id"]]
+    assert autor.pedir_ids({"kinds": [1], "authors": [autor.claves.publica]}) == [nota["id"]]
 
     print("otro intenta borrarla (kind 5 tag e): debe rechazar")
     ajeno = crear_evento(otro.claves, "no es mía", kind=5,
                          tags=[["e", nota["id"]], ["k", "1"]])
     assert otro.publicar(ajeno)[2] is False
-    assert autor.pedir_ids({"kinds": [1]}) == [nota["id"]]
+    assert autor.pedir_ids({"kinds": [1], "authors": [autor.claves.publica]}) == [nota["id"]]
 
     print("autor la borra: desaparece y no resucita")
     borrado = crear_evento(autor.claves, "me arrepentí", kind=5,
                            tags=[["e", nota["id"]], ["k", "1"]])
     assert autor.publicar(borrado)[2] is True
-    assert autor.pedir_ids({"kinds": [1]}) == []
-    assert autor.pedir_ids({"kinds": [5]}) == [borrado["id"]]
+    assert autor.pedir_ids({"kinds": [1], "authors": [autor.claves.publica]}) == []
+    assert autor.pedir_ids({"kinds": [5], "authors": [autor.claves.publica]}) == [borrado["id"]]
     ok = autor.publicar(nota)
     assert ok[2] is False and ok[3].startswith("blocked:"), ok
 
@@ -109,13 +109,13 @@ def correr(url):
         autor.claves, "", kind=5,
         tags=[["a", f"30023:{autor.claves.publica}:articulo"]])
     assert autor.publicar(coord)[2] is True
-    assert autor.pedir_ids({"kinds": [30023]}) == []
+    assert autor.pedir_ids({"kinds": [30023], "authors": [autor.claves.publica]}) == []
     assert autor.publicar(v1)[2] is False
     time.sleep(1.1)  # v2 con created_at posterior al borrado
     v2 = crear_evento(autor.claves, "versión 2", kind=30023,
                       tags=[["d", "articulo"]])
     assert autor.publicar(v2)[2] is True
-    assert autor.pedir_ids({"kinds": [30023]}) == [v2["id"]]
+    assert autor.pedir_ids({"kinds": [30023], "authors": [autor.claves.publica]}) == [v2["id"]]
 
     autor.ws.cerrar()
     otro.ws.cerrar()

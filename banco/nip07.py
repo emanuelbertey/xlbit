@@ -115,7 +115,8 @@ def main():
     try:
         autor, lector = Cliente(url), Cliente(url)
         ventana = VentanaNostr()
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [1]}])
+        lector.ws.enviar(["REQ", "vivo", {"kinds": [1],
+                          "authors": [ventana.get_public_key()]}])
         assert lector.ws.recibir()[0] == "EOSE"
         nota = ventana.sign_event({
             "created_at": int(time.time()), "kind": 1,

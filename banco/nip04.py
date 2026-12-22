@@ -199,16 +199,22 @@ def main():
         print("  REQ/COUNT/NEG kind 4 sin auth -> auth-required")
 
         # Curioso amplio y espía auth tercero escuchan 4+1.
-        curioso.ws.enviar(["REQ", "amplio", {}])
+        curioso.ws.enviar(["REQ", "amplio",
+                          {"authors": [ana.claves.publica,
+                                       beto.claves.publica]}])
         assert curioso.ws.recibir()[0] == "EOSE"
         espia.desafiar()
         espia.autenticar()
-        espia.ws.enviar(["REQ", "espia", {"kinds": [4, 1]}])
+        espia.ws.enviar(["REQ", "espia", {"kinds": [4, 1],
+                          "authors": [ana.claves.publica,
+                                      beto.claves.publica]}])
         assert espia.ws.recibir()[0] == "EOSE"
 
         for quien, filtro in (
-                (ana, {"kinds": [4]}),
-                (beto, {"kinds": [4]})):
+                (ana, {"kinds": [4], "authors": [ana.claves.publica,
+                                        beto.claves.publica]}),
+                (beto, {"kinds": [4], "authors": [ana.claves.publica,
+                                         beto.claves.publica]})):
             quien.desafiar()
             quien.autenticar()
             quien.ws.enviar(["REQ", "vivo", filtro])
@@ -250,15 +256,21 @@ def main():
         # anónimo en silencio tras ndart c8f3c63).
         evs, _ = beto.pedir({"kinds": [4], "#p": [beto.claves.publica]})
         assert [e["id"] for e in evs] == [dm1["id"]], evs
-        evs, _ = espia.pedir({"kinds": [4]})
+        evs, _ = espia.pedir({"kinds": [4], "authors": [ana.claves.publica,
+                                                 beto.claves.publica]})
         assert evs == [], evs
-        evs, eose = curioso.pedir({})
+        evs, eose = curioso.pedir({"authors": [ana.claves.publica,
+                                        beto.claves.publica]})
         assert [e["id"] for e in evs] == [marcador["id"]], evs
         assert len(eose) < 3 or "auth" not in eose[2], eose
-        beto.ws.enviar(["COUNT", "cb", {"kinds": [4]}])
+        beto.ws.enviar(["COUNT", "cb", {"kinds": [4],
+                        "authors": [ana.claves.publica,
+                                    beto.claves.publica]}])
         m = beto.ws.recibir()
         assert m[0] == "COUNT" and m[2]["count"] == 2, m
-        espia.ws.enviar(["COUNT", "ce", {"kinds": [4]}])
+        espia.ws.enviar(["COUNT", "ce", {"kinds": [4],
+                         "authors": [ana.claves.publica,
+                                     beto.claves.publica]}])
         m = espia.ws.recibir()
         assert m[0] == "COUNT" and m[2]["count"] == 0, m
         print("  guardado tras el portón: beto 2, espía 0, EOSE sin auth")

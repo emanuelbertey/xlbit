@@ -35,7 +35,10 @@ def main():
         autor, raiz, otra, lector = (Cliente(url) for _ in range(4))
         ahora = int(time.time())
 
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [0]}])
+        lector.ws.enviar(["REQ", "vivo", {"kinds": [0],
+                          "authors": [autor.claves.publica,
+                                      raiz.claves.publica,
+                                      otra.claves.publica]}])
         assert lector.ws.recibir()[0] == "EOSE"
         valido = perfil(autor, "ana@example.com", ahora)
         assert autor.publicar(valido)[2] is True
