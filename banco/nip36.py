@@ -25,7 +25,9 @@ def main():
         ana, beto, lector = (Cliente(url) for _ in range(3))
         ahora = int(time.time())
 
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [1, 30023]}])
+        autores = [ana.claves.publica, beto.claves.publica]
+        lector.ws.enviar(["REQ", "vivo",
+                         {"kinds": [1, 30023], "authors": autores}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         ejemplo = crear_evento(
@@ -65,14 +67,15 @@ def main():
                              creado=ahora + 3)
         assert beto.publicar(comun)[2] is True
 
-        evs, _ = lector.pedir({"kinds": [1, 30023]})
+        evs, _ = lector.pedir({"kinds": [1, 30023], "authors": autores})
         assert {e["id"] for e in evs} == {
             ejemplo["id"], sin_motivo["id"], articulo["id"],
             comun["id"]}, evs
-        evs, _ = lector.pedir({"kinds": [1],
+        evs, _ = lector.pedir({"kinds": [1], "authors": autores,
                                "#L": ["content-warning"]})
         assert [e["id"] for e in evs] == [ejemplo["id"]], evs
-        evs, _ = lector.pedir({"kinds": [1], "#l": ["reason"]})
+        evs, _ = lector.pedir({"kinds": [1], "authors": autores,
+                               "#l": ["reason"]})
         assert [e["id"] for e in evs] == [ejemplo["id"]], evs
         print("  REQ kinds 1/30023: 4; por #L/#l solo el ejemplo")
 
@@ -94,7 +97,7 @@ def main():
             assert ok[2] is False and "NIP-36" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [1, 30023]})
+        evs, _ = lector.pedir({"kinds": [1, 30023], "authors": autores})
         assert {e["id"] for e in evs} == {
             ejemplo["id"], sin_motivo["id"], articulo["id"],
             comun["id"]}, evs

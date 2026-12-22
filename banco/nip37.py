@@ -83,7 +83,8 @@ def main():
             borrador["id"], checkpoint["id"], privados["id"]}, evs
         servido = next(e for e in evs if e["id"] == borrador["id"])
         assert descifrar(conv, servido["content"]) == borrador_json
-        evs, _ = ana.pedir({"kinds": [31234], "#k": ["30023"]})
+        evs, _ = ana.pedir({"kinds": [31234], "#k": ["30023"],
+                            "authors": [ana.claves.publica]})
         assert [e["id"] for e in evs] == [borrador["id"]], evs
         print("  dueña ve 31234+1234+10013, descifra OK, por #k 1")
 
@@ -97,7 +98,8 @@ def main():
             ana.claves, "", kind=31234, creado=ahora + 4,
             tags=[["d", "borrador-1"], ["k", "30023"]])
         assert ana.publicar(borrado)[2] is True
-        evs, _ = ana.pedir({"kinds": [31234]})
+        evs, _ = ana.pedir({"kinds": [31234],
+                            "authors": [ana.claves.publica]})
         assert [e["id"] for e in evs] == [borrado["id"]], evs
         assert evs[0]["content"] == ""
         print("  edición y borrado (content vacío) reemplazan por d")
@@ -110,12 +112,15 @@ def main():
         assert evs == [] and eose[0] == "EOSE", (evs, eose)
         evs, _ = beto.pedir({"authors": [ana.claves.publica]})
         assert evs == [], evs
-        assert contar(beto, {"kinds": [31234, 1234, 10013]})[2]["count"] == 0
-        assert contar(ana, {"kinds": [31234, 1234, 10013]})[2]["count"] == 3
+        assert contar(beto, {"kinds": [31234, 1234, 10013],
+                             "authors": [ana.claves.publica]})[2]["count"] == 0
+        assert contar(ana, {"kinds": [31234, 1234, 10013],
+                            "authors": [ana.claves.publica]})[2]["count"] == 3
 
         # En vivo tampoco: Beto suscripto a 31234/1 solo recibe
         # la nota pública posterior, no el borrador nuevo de Ana.
-        beto.ws.enviar(["REQ", "vivo", {"kinds": [31234, 1]}])
+        beto.ws.enviar(["REQ", "vivo", {"kinds": [31234, 1],
+                                        "authors": [ana.claves.publica]}])
         assert beto.ws.recibir()[0] == "EOSE"
         vivo = crear_evento(
             ana.claves, cifrar(conv, '{"kind":1,"content":"secreto"}'),
@@ -154,7 +159,8 @@ def main():
             assert ok[2] is False and "NIP-37" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = ana.pedir({"kinds": [31234, 1234, 10013]})
+        evs, _ = ana.pedir({"kinds": [31234, 1234, 10013],
+                            "authors": [ana.claves.publica]})
         assert {e["id"] for e in evs} == {
             borrado["id"], checkpoint["id"], privados["id"],
             vivo["id"]}, evs

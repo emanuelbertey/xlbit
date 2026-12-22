@@ -78,9 +78,10 @@ def correr(url):
     beto = Cliente(url)
     lector = Cliente(url)
 
-    nota1 = crear_evento(ana.claves, "uno", tags=[["t", "mate"]])
+    mate = f"mate-{ana.claves.publica[:12]}"  # único: DB con mugre
+    nota1 = crear_evento(ana.claves, "uno", tags=[["t", mate]])
     nota2 = crear_evento(ana.claves, "dos")
-    nota3 = crear_evento(beto.claves, "tres", tags=[["t", "mate"]])
+    nota3 = crear_evento(beto.claves, "tres", tags=[["t", mate]])
     reaccion = crear_evento(beto.claves, "+", kind=7,
                             tags=[["e", nota1["id"]],
                                   ["p", ana.claves.publica]])
@@ -89,15 +90,18 @@ def correr(url):
     beto.publicar(nota3)
     beto.publicar(reaccion)
 
-    assert lector.contar({"kinds": [1]}) == 3
+    autores = [ana.claves.publica, beto.claves.publica]
+    assert lector.contar({"kinds": [1], "authors": autores}) == 3
     assert lector.contar({"kinds": [7], "#e": [nota1["id"]]}) == 1
     assert lector.contar({"authors": [ana.claves.publica]}) == 2
-    assert lector.contar({"#t": ["mate"]}) == 2
+    assert lector.contar({"#t": [mate]}) == 2
     # OR sin duplicar (nota1 matchea los dos filtros) y limit no recorta.
-    assert lector.contar({"kinds": [1]},
+    assert lector.contar({"kinds": [1], "authors": autores},
                          {"authors": [ana.claves.publica]}) == 3
-    assert lector.contar({"kinds": [1], "limit": 1}) == 3
-    assert lector.contar({"kinds": [9999]}) == 0
+    assert lector.contar({"kinds": [1], "authors": autores,
+                          "limit": 1}) == 3
+    assert lector.contar({"kinds": [9999],
+                          "authors": autores}) == 0
 
     print("filtro inválido: debe cerrar con CLOSED")
     lector.ws.enviar(["COUNT", "malo", {"kinds": ["uno"]}])
@@ -107,7 +111,7 @@ def correr(url):
 
     print("COUNT no suscribe: publicar no empuja EVENT al lector")
     ana.publicar(crear_evento(ana.claves, "cuatro"))
-    assert lector.contar({"kinds": [1]}) == 4  # si hubiera EVENT, rompe acá
+    assert lector.contar({"kinds": [1], "authors": autores}) == 4  # si hubiera EVENT, rompe acá
 
     for c in (ana, beto, lector):
         c.ws.cerrar()

@@ -102,7 +102,8 @@ def correr(url):
     eterna = crear_evento(autor.claves, "eterna")
     assert autor.publicar(efimera)[2] is True
     assert autor.publicar(eterna)[2] is True
-    ids = lector.pedir_ids({"kinds": [1]})
+    ids = lector.pedir_ids({"kinds": [1],
+                            "authors": [autor.claves.publica]})
     assert set(ids) == {efimera["id"], eterna["id"]}, ids
 
     espera = vence + 1.3 - time.time()
@@ -110,7 +111,8 @@ def correr(url):
         print(f"esperando el vencimiento ({espera:.1f} s)...")
         time.sleep(espera)
     print("vencida: ya no se sirve, la eterna queda, no resucita")
-    assert lector.pedir_ids({"kinds": [1]}) == [eterna["id"]]
+    assert lector.pedir_ids({"kinds": [1],
+                             "authors": [autor.claves.publica]}) == [eterna["id"]]
     assert autor.publicar(efimera)[2] is False
 
     autor.ws.cerrar()
