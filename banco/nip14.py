@@ -24,7 +24,10 @@ def main():
         autor, otro, lector = Cliente(url), Cliente(url), Cliente(url)
         ahora = int(time.time())
 
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [1]}])
+        # Acotado a los autores del test: la DB puede traer mugre.
+        autores = [autor.claves.publica, otro.claves.publica]
+        lector.ws.enviar(["REQ", "vivo", {"kinds": [1],
+                                          "authors": autores}])
         assert lector.ws.recibir()[0] == "EOSE"
         raiz = crear_evento(
             autor.claves, "Propongo juntarnos el sábado.",
@@ -72,7 +75,7 @@ def main():
             assert ok[2] is False and "NIP-14" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [1]})
+        evs, _ = lector.pedir({"kinds": [1], "authors": autores})
         assert {e["id"] for e in evs} == {
             raiz["id"], respuesta["id"], largo["id"],
             sin_asunto["id"]}, evs

@@ -37,6 +37,9 @@ def main():
             tags=[["x", "abc123"], ["g", "ezjmg"], ["t", "mate"]])
         assert beto.publicar(de_beto)[2] is True
 
+        # Filtros acotados a los autores del test: la DB puede traer
+        # mugre de otras corridas (reloj 100 usuarios, dataset 100k).
+        autores = [ana.claves.publica, beto.claves.publica]
         casos = [
             ({"#x": ["abc123"]}, {de_ana["id"], de_beto["id"]}),
             ({"#g": ["u4pruy"]}, {de_ana["id"]}),
@@ -52,14 +55,15 @@ def main():
             ({"#y": ["nostr"]}, set()),
         ]
         for filtro, esperado in casos:
-            evs, eose = lector.pedir(filtro)
+            evs, eose = lector.pedir({**filtro, "authors": autores})
             assert eose[0] == "EOSE", (filtro, eose)
             assert {e["id"] for e in evs} == esperado, (filtro, evs)
         print("  filtros #x/#g/#Z/#t OR+AND exactos: OK")
 
         lector.ws.enviar(
             ["COUNT", "conteo",
-             {"#x": ["abc123"], "#t": ["nostr", "mate"]}])
+             {"#x": ["abc123"], "#t": ["nostr", "mate"],
+              "authors": autores}])
         conteo = lector.ws.recibir()
         assert conteo[0] == "COUNT" and conteo[2]["count"] == 2, conteo
         print("  COUNT #x+#t = 2: OK")
@@ -72,7 +76,8 @@ def main():
         print("  rechazo #tema/#1/# con CLOSED unsupported: OK")
 
         lector.ws.enviar(
-            ["REQ", "vivo", {"#x": ["abc123"], "#g": ["u4pruy"]}])
+            ["REQ", "vivo", {"#x": ["abc123"], "#g": ["u4pruy"],
+                             "authors": autores}])
         vivo = lector.ws.recibir()
         assert vivo[0] == "EVENT" and vivo[2]["id"] == de_ana["id"], vivo
         assert lector.ws.recibir()[0] == "EOSE"

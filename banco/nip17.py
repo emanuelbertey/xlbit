@@ -104,11 +104,17 @@ def correr(url):
                       tags=[["p", ana.claves.publica]])
     pub.publicar(dm)
     anonimo = Cliente(url)
-    assert anonimo.pedir({}, "a") == []          # filtro amplio no filtra
+    # Acotado al autor del envoltorio: la DB puede traer mugre de
+    # otras corridas; lo que se prueba es que el DM no se filtra.
+    del_dm = {"kinds": [1059], "authors": [envoltorio.claves.publica]}
+    r = anonimo.pedir(del_dm, "a")               # amplio no filtra
+    assert r == [] or (isinstance(r, tuple) and r[0] == "CLOSED"), r
+    r = anonimo.pedir({"ids": [dm["id"]]}, "a2")
+    assert r == [] or (isinstance(r, tuple) and r[0] == "CLOSED"), r
     beto.autenticar()
-    assert beto.pedir({"kinds": [1059]}, "b") == []   # no destinatario
+    assert beto.pedir(del_dm, "b") == []         # no destinatario
     ana.autenticar()
-    assert ana.pedir({"kinds": [1059]}, "d") == [dm["id"]]
+    assert ana.pedir(del_dm, "d") == [dm["id"]]
     for c in (ana, beto, pub, anonimo, envoltorio):
         c.ws.cerrar()
     print("NIP-17 banco Python: OK")
