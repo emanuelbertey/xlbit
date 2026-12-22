@@ -71,7 +71,8 @@ def main():
         evs, _ = lector.pedir({"kinds": [7], "#a": [coord]})
         assert [e["id"] for e in evs] == [a_articulo["id"]], evs
         evs, _ = lector.pedir({"kinds": [17],
-                               "#i": ["https://ejemplo.test/mate"]})
+                               "#i": ["https://ejemplo.test/mate"],
+                               "authors": [carla.claves.publica]})
         assert [e["id"] for e in evs] == [externa["id"]], evs
 
         rotas = [
@@ -87,7 +88,7 @@ def main():
             ok = beto.publicar(rota)
             assert ok[2] is False and "NIP-25" in ok[3], ok
 
-        evs, _ = lector.pedir({"kinds": [7, 17]})
+        evs, _ = lector.pedir({"kinds": [7, 17], "authors": [beto.claves.publica, carla.claves.publica]})
         assert len(evs) == 5, evs
 
         info = info11(url)

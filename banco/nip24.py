@@ -28,7 +28,7 @@ def main():
         ana, beto, lector = (Cliente(url) for _ in range(3))
         ahora = int(time.time())
 
-        lector.ws.enviar(["REQ", "perfiles", {"kinds": [0]}])
+        lector.ws.enviar(["REQ", "perfiles", {"kinds": [0], "authors": [ana.claves.publica]}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         perfil = crear_evento(
@@ -66,7 +66,7 @@ def main():
             creado=ahora + 2,
             tags=[["t", "nostr"], ["r", "https://example.com/articulo"]])
         assert ana.publicar(nota)[2] is True
-        evs, _ = lector.pedir({"kinds": [1], "#t": ["nostr"]})
+        evs, _ = lector.pedir({"kinds": [1], "#t": ["nostr"], "authors": [ana.claves.publica]})
         assert {e["id"] for e in evs} == {nota["id"]}, evs
         print(f"  nota por #t: {len(evs)}")
 
@@ -76,7 +76,7 @@ def main():
             ana.claves, "esto es #Bitcoin", kind=1,
             creado=ahora + 4, tags=[["t", "Bitcoin"]])
         assert ana.publicar(nota_mayus)[2] is True
-        evs, _ = lector.pedir({"kinds": [1], "#t": ["bitcoin"]})
+        evs, _ = lector.pedir({"kinds": [1], "#t": ["bitcoin"], "authors": [ana.claves.publica]})
         assert {e["id"] for e in evs} == {nota_mayus["id"]}, evs
         print("  t con mayúscula aceptada, #t bitcoin la encuentra")
 

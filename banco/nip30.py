@@ -26,7 +26,7 @@ def main():
         ahora = int(time.time())
 
         lector.ws.enviar(["REQ", "vivo",
-                          {"kinds": [0, 1, 1111, 30030]}])
+                          {"kinds": [0, 1, 1111, 30030], "authors": [ana.claves.publica, beto.claves.publica]}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         conjunto = crear_evento(
@@ -73,11 +73,11 @@ def main():
                              kind=1, creado=ahora + 4)
         assert ana.publicar(texto)[2] is True
 
-        evs, _ = lector.pedir({"kinds": [0, 1, 1111, 30030]})
+        evs, _ = lector.pedir({"kinds": [0, 1, 1111, 30030], "authors": [ana.claves.publica, beto.claves.publica]})
         assert {e["id"] for e in evs} == {
             conjunto["id"], nota["id"], perfil["id"],
             comentario["id"], texto["id"]}, evs
-        evs, _ = lector.pedir({"kinds": [30030], "#d": ["mates"]})
+        evs, _ = lector.pedir({"kinds": [30030], "#d": ["mates"], "authors": [beto.claves.publica]})
         assert [e["id"] for e in evs] == [conjunto["id"]], evs
 
         invalidos = [
@@ -103,7 +103,7 @@ def main():
             assert ok[2] is False and "NIP-30" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [0, 1]})
+        evs, _ = lector.pedir({"kinds": [0, 1], "authors": [ana.claves.publica, beto.claves.publica]})
         assert {e["id"] for e in evs} == {
             nota["id"], texto["id"], perfil["id"]}, evs
         print("  guardados solo los válidos: nota, texto y perfil")

@@ -114,7 +114,7 @@ def main():
     try:
         autor, mencionado, lector = Cliente(url), Cliente(url), Cliente(url)
         ahora = int(time.time())
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [1]}])
+        lector.ws.enviar(["REQ", "vivo", {"kinds": [1], "authors": [autor.claves.publica, mencionado.claves.publica]}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         perfil = uri_nostr(codificar(

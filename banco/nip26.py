@@ -39,7 +39,7 @@ def main():
         delegado = delegado_c.claves
         ahora = int(time.time())
 
-        lector.ws.enviar(["REQ", "vivo", {"kinds": [1]}])
+        lector.ws.enviar(["REQ", "vivo", {"kinds": [1], "authors": [delegado.publica]}])
         assert lector.ws.recibir()[0] == "EOSE"
 
         condiciones = (f"kind=1&created_at>{ahora - 60}"
@@ -71,7 +71,7 @@ def main():
         lector.ws.enviar(["CLOSE", "vivo"])
         print("  multi-kind y sin tag entran igual")
 
-        evs, _ = lector.pedir({"kinds": [1]})
+        evs, _ = lector.pedir({"kinds": [1], "authors": [delegado.publica]})
         assert {e["id"] for e in evs} == {
             delegada["id"], multi["id"], propia["id"]}, evs
         servida = next(e for e in evs if e["id"] == delegada["id"])
@@ -124,7 +124,7 @@ def main():
             assert ok[2] is False and "NIP-26" in ok[3], (nombre, ok)
             print(f"  rechazo {nombre}: {ok[3]}")
 
-        evs, _ = lector.pedir({"kinds": [1]})
+        evs, _ = lector.pedir({"kinds": [1], "authors": [delegado.publica]})
         assert {e["id"] for e in evs} == {
             delegada["id"], multi["id"], propia["id"]}, evs
         print("  los inválidos no se guardaron")
