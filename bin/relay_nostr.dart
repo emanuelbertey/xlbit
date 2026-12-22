@@ -31,8 +31,8 @@ import 'package:relay_nostr/vigilante_red.dart';
 /// ChaCha20 está activo (el motor C no cifra su almacén),
 /// cae solo al motor Dart con aviso claro: nunca deja de
 /// arrancar por el motor. La consola interactiva y la
-/// publicación propia NIP-65/66 (auto_push) son del motor
-/// Dart: con nostr+c no corren, y el log lo dice. La capa
+/// publicación propia NIP-65/66 (auto_push) corren con
+/// los dos motores. La capa
 /// de casa (DuckDNS, Caddy, lego, UPnP, vigilante) corre
 /// igual con los dos motores.
 ///
@@ -323,24 +323,22 @@ Future<bool> _correrNostrc({
   // Solo la pública; la privada jamás se imprime.
   stdout.writeln('identidad del relay: ${identidad.publicKey}');
   stdout.writeln('npub: ${identidad.npub}');
-  if (config.autoPush) {
-    // Límite honesto, sin fingir: la publicación 65/66
-    // vive en el motor Dart y acá no corre.
-    stdout.writeln('AVISO: auto_push=true pero la publicación '
-        'propia NIP-65/66 es del motor Dart; con nostr+c '
-        'NO corre');
-  }
+  final publicacion = RelayPublication(config, identidad)..start();
+  stdout.writeln('publicación propia NIP-65/66: '
+      '${config.autoPush ? 'ENCENDIDA (auto_push=true) hacia '
+          '${config.publicationRelays.join(', ')}' : 'apagada '
+          '(auto_push=false)'}');
   _avisarPrivado(config, dev: dev, motorC: true);
   final capaCasa = await _CapaCasa.iniciar(
       casa: casa, puerto: puerto, rutaToml: rutaToml, abridor: abridor);
-  if (stdin.hasTerminal) {
-    // La consola lee la sesión Dart; con el motor C no
-    // se engancha.
-    stdout.writeln('consola: no disponible con el motor '
-        'nostr+c (solo motor Dart)');
+  final consola = stdin.hasTerminal ? attachNostrcConsole(motor) : null;
+  if (consola != null) {
+    stdout.writeln('consola: escribí help para ver los comandos');
   }
   stdout.writeln('Ctrl+C para detener.');
   await ProcessSignal.sigint.watch().first;
+  await consola?.cancel();
+  publicacion.stop();
   await capaCasa.detener();
   final paro = await motor.stop();
   if (!paro) {
